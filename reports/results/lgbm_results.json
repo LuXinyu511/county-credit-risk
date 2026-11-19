@@ -1,0 +1,60 @@
+{
+ "engine": "lightgbm 4.7.0",
+ "params": {
+  "lr": 0.05,
+  "leaves": 15,
+  "min_leaf": 50,
+  "l2": 0.0,
+  "colsample": 0.8
+ },
+ "n_estimators": 148,
+ "valid_best": {
+  "auc": 0.7301,
+  "pr_auc": 0.1862
+ },
+ "test": {
+  "lightgbm": {
+   "auc": 0.772,
+   "pr_auc": 0.1742,
+   "recall_top10": 0.3638,
+   "lift_top10": 3.64,
+   "brier": 0.04835
+  },
+  "sklearn_hgb": {
+   "auc": 0.7656,
+   "pr_auc": 0.1684,
+   "recall_top10": 0.3455,
+   "lift_top10": 3.457
+  },
+  "logit": {
+   "auc": 0.7084,
+   "pr_auc": 0.1432,
+   "recall_top10": 0.2883,
+   "lift_top10": 2.885
+  }
+ },
+ "d_pr_auc_vs_sklearn_ci95": [
+  -0.0033,
+  0.0178
+ ],
+ "rank_corr_with_sklearn": 0.9512,
+ "shap_mean_abs_top15": {
+  "rel_g_loan": 0.2541,
+  "g_rev": 0.21242,
+  "rel_d_ss": 0.20587,
+  "firms_pc": 0.156,
+  "vol_g_rev": 0.13461,
+  "rel_ss": 0.09754,
+  "dep_gdp": 0.09165,
+  "z_ss": 0.08293,
+  "retail_gdp": 0.0724,
+  "d3_ss": 0.07234,
+  "z_loan": 0.07081,
+  "g_dep": 0.06781,
+  "loan_gdp": 0.06512,
+  "ldr": 0.06184,
+  "prov_g_rev": 0.05913
+ },
+ "risk2024_top30_overlap_with_sklearn": 27,
+ "risk2024_rank_corr": 0.9597
+}

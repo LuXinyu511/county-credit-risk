@@ -1,0 +1,13 @@
+# 原始数据和中间文件不入库：县域库为第三方数据，FYP 数据公开前需征得组员同意
+data/raw/*
+!data/raw/README.md
+data/*.pkl
+out/
+models/
+# 系统与编辑器
+.DS_Store
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.obsidian/
+.vscode/
