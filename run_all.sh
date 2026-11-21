@@ -20,12 +20,13 @@ echo "== 5. 建模与评估（约 2 分钟）";      python3 src/model.py > out/
 echo "== 6. 稳健性检验（约 3 分钟）";      python3 src/robust.py > out/log_robust.txt
 echo "== 7. 模型解释与 2024 年打分";       python3 src/explain.py > out/log_explain.txt
                                           python3 src/model_figs.py
+echo "== 7b. 外部检验（35 号文重点省份）"; python3 src/external_check.py > out/log_external_check.txt
 
 echo "== 8. 复制可公开的图和汇总结果到 reports/"
 cp out/fig*.png reports/figures/
 for f in summary_county.json summary_fyp.json coverage_var_year.csv label_eval.json label_sensitivity.csv \
          feature_dict.csv feature_screen.csv model_results.json model_valid_grid.csv robust.csv \
-         importance_group.csv importance_feature.csv risk_2024_by_prov.csv; do
+         importance_group.csv importance_feature.csv risk_2024_by_prov.csv external_check.json; do
   cp "out/$f" reports/results/
 done
 # 风险名单只公开模型输出（不含县域库原始数值）

@@ -10,6 +10,7 @@
 > - **煤炭特征没有额外贡献：** 煤价对煤炭县的冲击，已经体现在它们的财政和信贷指标里。
 > - **2024 年风险名单：** 预测风险最高的是黑龙江富锦市、内蒙古阿拉善左旗、河北永清县；按省看，东北、内蒙古、广西、西藏和海南风险最高。
 >
+> - **外部检验：** 按 2022 年数据打分，风险最高的 12 个省份中有 9 个后来被 35 号文列为重点化债省份（随机期望 4.7 个），见第 7 节。
 > - **LightGBM + SHAP 复核：** LightGBM 测试集 AUC 0.772，前 10% 捕获率 36%，与 scikit-learn 模型无显著差异；2024 年前 30 名有 27 个重合，SHAP 给出的主要因素也一致，见第 6 节。
 >
 > 本版是修正富锦市数据、排除"持续性跳变"之后的全流程重跑结果，与修正前相比，测试集 AUC 从 0.765 变为 0.766，2024 年前 30 名有 24 个相同。
@@ -179,11 +180,33 @@
 
 LightGBM 版本的 2024 年前 30 名及每个县的 SHAP 值，见 `out/shap_2024_top30.csv`。前 30 名中，有 26 个县的首要因素是贷款增速偏低。
 
-## 7. 局限
+## 7. 外部检验：与 35 号文重点化债省份对照
+
+标签是自己定义的，上面的评估都是"用自己的数据验证自己"。为了找一个独立的参照，把模型的分省风险排序，与 2023 年 9 月国务院办公厅"35 号文"划定的 12 个重点化债省份（天津、内蒙古、辽宁、吉林、黑龙江、广西、重庆、贵州、云南、甘肃、青海、宁夏）对照。名单依据的是融资平台债务与地方财力的匹配程度，模型完全没有用到城投债务数据。
+
+检验用的是测试集里的预测：模型只用 2008–2015 年训练、2016–2017 年调参，不可能"见过"这份名单。每年按县的平均预测概率给 28 个省份排序（天津没有非市辖区的县，不在样本中），看排名前 12 的省份里有几个在名单上。
+
+![fig17_key_provinces.png](../reports/figures/fig17_key_provinces.png)
+
+| 打分年份 | 前 12 名中在名单上 | 随机期望 | 置换检验 p | Mann-Whitney p |
+| --- | --- | --- | --- | --- |
+| 2018 | 8 / 11 | 4.7 | 0.014 | 0.005 |
+| 2019 | 8 / 11 | 4.7 | 0.015 | 0.004 |
+| 2020 | 7 / 11 | 4.7 | 0.085 | 0.024 |
+| 2021 | 8 / 11 | 4.7 | 0.014 | 0.001 |
+| 2022 | 9 / 11 | 4.7 | 0.001 | 0.0005 |
+
+五年里有四年显著，名单出台前一到五年，模型就已经把这些省份排在前面。2024 年打分（全部数据重新训练）的前 12 名中有 6 个在名单上，前 4 名黑龙江、吉林、内蒙古、广西全在；西藏、海南、新疆排名高但不在名单上。
+
+> [!WARNING]
+> **这只是省级层面的粗检验**
+> 只有 28 个省份，样本很小；名单衡量的是平台债务压力，与县级财政和信贷恶化相关，但不是同一件事。它说明模型的排序和官方的风险判断方向一致，不能说明模型能逐县识别风险。
+
+## 8. 局限
 - **标签是代理：** 它衡量的是相对本省同类县的财政和信贷恶化，不是真实违约。用城投债利差走阔、非标违约等真实信用事件做外部验证，能更直接地检验名单的价值。
 - **2024 年名单尚未验证：** 需要 2025 年数据才能做真正的样本外检验。
 
 ## 文件
-- 代码：`src/model_lib.py`（共用函数）、`src/model.py`（训练与评估）、`src/robust.py`（稳健性检验）、`src/explain.py`（解释与打分）、`src/model_figs.py`（作图）、`src/model_lgbm.py`（LightGBM + SHAP 复核）
-- 结果：`out/model_results.json`、`model_valid_grid.csv`、`test_predictions.csv`、`robust.csv`、`importance_group.csv`、`importance_feature.csv`、`pdp.json`、`risk_2024.csv`、`risk_2024_top30_drivers.csv`、`risk_2024_by_prov.csv`、`lgbm_results.json`、`lgbm_valid_grid.csv`、`lgbm_test_predictions.csv`、`shap_2024_top30.csv`
+- 代码：`src/model_lib.py`（共用函数）、`src/model.py`（训练与评估）、`src/robust.py`（稳健性检验）、`src/explain.py`（解释与打分）、`src/model_figs.py`（作图）、`src/model_lgbm.py`（LightGBM + SHAP 复核）、`src/external_check.py`（外部检验）
+- 结果：`out/model_results.json`、`model_valid_grid.csv`、`test_predictions.csv`、`robust.csv`、`importance_group.csv`、`importance_feature.csv`、`pdp.json`、`risk_2024.csv`、`risk_2024_top30_drivers.csv`、`risk_2024_by_prov.csv`、`lgbm_results.json`、`lgbm_valid_grid.csv`、`lgbm_test_predictions.csv`、`shap_2024_top30.csv`、`external_check.json`
 - 模型：`models/models_trainvalid.pkl`（训练 + 验证）、`models/model_all.pkl`（全部数据，用于打分）
