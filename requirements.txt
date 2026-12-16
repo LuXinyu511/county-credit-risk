@@ -4,6 +4,6 @@ scipy>=1.10
 scikit-learn>=1.5
 matplotlib>=3.7
 openpyxl>=3.1
-# 可选：LightGBM + SHAP 复核（src/model_lgbm.py）。Mac 上需先 brew install libomp
+# Optional: LightGBM + SHAP cross-check (src/model_lgbm.py). On a Mac, run `brew install libomp` first
 lightgbm>=4.0
 shap>=0.44

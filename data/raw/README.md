@@ -1,12 +1,12 @@
-# 原始数据（不入库）
+# Raw data (not in the repository)
 
-把以下文件放在这个文件夹里，并按左侧的文件名重命名，然后在仓库根目录运行 `bash run_all.sh`。
+Put the files below in this folder, rename them as shown in the left column, then run `bash run_all.sh` from the repository root.
 
-| 文件名 | 内容 | 来源 |
+| File name | Contents | Source |
 | --- | --- | --- |
-| `county_db_v202603.xlsx` | 中国县域数据库 v202603 修复版，2000–2024 年，83 个变量，含原始 / 线性插值 / ARIMA 三版 | 马克数据网（第三方整理，需自行获取，不可再分发） |
-| `fyp_exit.xlsx` | 县级煤矿关停记录 2016–2025。注意：`capacity` 列实为关停矿井数，`close_num` 列实为退出产能（万吨/年） | FYP 小组整理自各省关闭退出煤矿公告 |
-| `coal_capacity_adjusted.xlsx` | 县级煤矿产能（结果_已调整）及公告调整明细（已应用 / 待核实） | FYP 小组整理自国家能源局生产煤矿公告 |
-| `fyp_env_panel.xlsx` | 县级环境面板 2014–2020：PM2.5、风速、降水、SO₂ + 处理变量 | FYP 小组 |
-| `fyp_econ_panel.xlsx` | 县级经济面板 2014–2021 + 处理变量 | FYP 小组 |
-| `env_raw.xlsx` | 环境变量原始数据：SO₂ 原始 / 线性填补、PM2.5、平均风速、降水 | FYP 小组 |
+| `county_db_v202603.xlsx` | China county database v202603 (repaired version), 2000–2024, 83 variables, in raw, linearly interpolated and ARIMA versions | 马克数据网 (third-party compilation; obtain separately, no redistribution) |
+| `fyp_exit.xlsx` | County coal-mine closure records, 2016–2025. Note: the `capacity` column is actually the number of mines closed, and `close_num` is actually the capacity closed (10,000 t/yr) | Thesis team, from provincial mine-closure notices |
+| `coal_capacity_adjusted.xlsx` | County coal-mine capacity (`结果_已调整`, adjusted results) and details of notice-based adjustments (applied / to be verified) | Thesis team, from National Energy Administration notices on producing mines |
+| `fyp_env_panel.xlsx` | County environmental panel, 2014–2020: PM2.5, wind speed, precipitation, SO₂ and treatment variables | Thesis team |
+| `fyp_econ_panel.xlsx` | County economic panel, 2014–2021, and treatment variables | Thesis team |
+| `env_raw.xlsx` | Raw environmental variables: SO₂ (raw / linearly filled), PM2.5, mean wind speed, precipitation | Thesis team |

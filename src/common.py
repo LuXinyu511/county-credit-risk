@@ -1,4 +1,4 @@
-"""公共设置：变量短名映射、读取函数、绘图样式。"""
+"""Shared settings: short variable names, data loading and plot style."""
 import os
 import pandas as pd, numpy as np
 os.makedirs("out", exist_ok=True)
@@ -7,7 +7,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 
-# 中文字体：依次尝试 Mac / Windows / Linux 常见字体
+# Chinese fonts: try common Mac / Windows / Linux fonts in turn
 for f in font_manager.findSystemFonts():
     if "NotoSansCJK-Regular" in f:
         font_manager.fontManager.addfont(f)
@@ -21,7 +21,7 @@ plt.rcParams["figure.dpi"] = 150
 plt.rcParams["axes.spines.top"] = False
 plt.rcParams["axes.spines.right"] = False
 
-# 项目会用到的核心变量：短名 -> 原列名
+# Core variables used in the project: short name -> original column name
 KEY = {
     "gdp": "地区生产总值(万元)",
     "gdp1": "第一产业增加值(万元)",
@@ -69,8 +69,8 @@ ID = {"年份": "year", "省份": "prov", "城市": "city", "区县": "county", 
 
 
 def load_county(kind="raw", corrections=True):
-    """读取县域库（raw 原始 / lin 线性插值），去掉页脚行与空列，统一列名。
-    corrections=True 时应用 data/manual_corrections.csv 中经官方资料核实的人工修正（空值 = 置空）。"""
+    """Read the county database (raw = original / lin = linearly interpolated), drop the footer row and empty columns, and standardize column names.
+    If corrections=True, apply the manual corrections in data/manual_corrections.csv, verified against official sources (empty value = blank the cell)."""
     d = pd.read_pickle(f"data/county_{kind}.pkl")
     d = d[d["地区等级"] == "县级"].drop(columns=[c for c in d.columns if str(c).startswith("Unnamed")])
     d = d.rename(columns={**ID, **{v: k for k, v in KEY.items()}})

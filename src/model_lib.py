@@ -1,4 +1,4 @@
-"""模型共用函数：缩尾变换、logit 与梯度提升树的构造、评估指标。"""
+"""Shared model functions: winsorizing transform, logit and gradient-boosting constructors, evaluation metrics."""
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.pipeline import make_pipeline
@@ -10,7 +10,7 @@ from sklearn.metrics import roc_auc_score, average_precision_score
 
 
 class Clip(BaseEstimator, TransformerMixin):
-    """按训练集 1%/99% 分位缩尾（只在训练集上学习分位点）。"""
+    """Winsorize at the 1% / 99% quantiles, learned on the training set only."""
     def fit(self, X, y=None):
         X = np.asarray(X, float)
         self.lo_, self.hi_ = np.nanpercentile(X, 1, axis=0), np.nanpercentile(X, 99, axis=0)

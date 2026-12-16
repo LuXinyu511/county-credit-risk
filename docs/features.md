@@ -1,70 +1,71 @@
-# 特征工程
+# Features
 
-[数据质量诊断](data_quality.md) · [风险标签设计](label_design.md) · [特征工程](features.md) · [建模与评估](modeling.md)
+[Data quality](data_quality.md) · [Label design](label_design.md) · [Features](features.md) · [Modeling and evaluation](modeling.md) · [中文](zh/features.md)
 
 > [!NOTE]
-> **结论**
-> 共构造 8 类 61 个特征，筛选后保留 54 个，没有发现信息泄漏。预测目标是下一年**新发生**的压力事件（见 [风险标签设计](label_design.md)）。单变量区分度最高的是当年贷款增速（越低风险越高）、财政收入增速和财政自给率的变化，训练期单变量 AUC 在 0.60–0.65 之间（按"越低风险越高"折算）。
+> **Summary**
+> The project builds 61 features in 8 groups and keeps 54 after screening. Coal-dependence features contain look-ahead information; see Section 1. The target is **new** stress in the following year (see [Label design](label_design.md)). The best single features are current-year loan growth (lower means higher risk), fiscal revenue growth and the change in fiscal self-sufficiency, with training-period AUCs of 0.60–0.65 when read as "lower value, higher risk".
 >
-> 单个特征的预测力都不强，模型要靠组合多个弱信号，结果见 [建模与评估](modeling.md)。
+> No single feature is strong on its own. The model works by combining many weak signals; results are in [Modeling and evaluation](modeling.md).
 
-## 1. 原则：不能用未来的信息
+## 1. Principle: no information from the future
 
-- t 年的特征只用 t 年及以前的数据，预测目标是 t+1 年的压力事件。
-- **一个容易踩的坑：** t 年的压力标签本身要用到 t+1 年的数据（持续性检验）。所以"历史压力"特征只能用 t−1 年及以前的标签；t 年只能用不含持续性检验的原始触发信号（`evF_t`、`evL_t`）。
-- 所有"相对本省"的特征都用当年的省内中位数，在 t 年年底是可以得到的信息。
-- 检查方法：训练期单变量 AUC 若超过 0.8 或低于 0.2，就人工审查。结果没有一个特征触发。
+- Apart from the coal features described below, features for year t use data up to year t only. The target is a stress event in year t+1.
+- **Known exception:** coal dependence `coal_int` uses total closures over 2016–2020 and 2012 GDP. This also affects `coal_shock` and `coal_shock_lag`, which are derived from it, `closed_share`, whose denominator includes total closures, and `coal_county`, which is identified partly from closure records. AUC does not fall when all coal features are removed; see Section 3 of [Modeling and evaluation](modeling.md).
+- **An easy mistake to make:** the stress label for year t itself needs data from year t+1 (the persistence test). Stress-history features can therefore only use labels up to year t−1. For year t, only the raw triggers without the persistence test are allowed (`evF_t`, `evL_t`).
+- All "relative to province" features use the provincial median of the same year, which is knowable at the end of year t.
+- Check: any feature with a training-period AUC above 0.8 or below 0.2 is reviewed by hand. None triggered the rule.
 
-## 2. 特征清单
+## 2. Feature list
 
-| 类别 | 个数 | 主要特征 |
+| Group | Count | Main features |
 | --- | --- | --- |
-| 财政 | 12 | 财政自给率及其 1 年、3 年变化，相对本省的水平，财政收入 / 支出 / 缺口占 GDP 比重，财政收入波动，主标签财政分量的连续版 `z_ss`（相对自身 3 年基准） |
-| 信贷 | 10 | 贷款 / GDP、存款 / GDP、贷存比，贷款与存款增速（含相对本省），主标签信贷分量的连续版 `z_loan`（相对自身 3 年基准） |
-| 经济 | 14 | GDP 规模与增速、人均 GDP、一产 / 二产占比、规上企业密度与增速、社零 / GDP、固投 / GDP、农村收入 |
-| 煤炭 | 7 | 是否产煤县、煤炭依赖度、全国煤价变化、依赖度 × 煤价（当年与上年）、是否关停、累计关停比例 |
-| 省级 | 6 | 本省当年县域 GDP / 财政收入 / 贷款增速中位数，地区虚拟变量 |
-| 人口 | 4 | 户籍人口规模与三年变化、小学在校生三年变化、每万人床位 |
-| 历史 | 4 | t 年财政 / 信贷分量是否触发、t−1 年是否压力事件、过去 5 年压力事件次数 |
-| 数据质量 | 4 | 当年 break 级 / definition 级问题个数、核心变量缺失个数、过去 3 年持续性跳变次数 |
+| Fiscal | 12 | Fiscal self-sufficiency, its 1-year and 3-year changes and its level relative to the province; revenue, expenditure and fiscal gap as shares of GDP; volatility of revenue growth; `z_ss`, the continuous version of the label's fiscal component (relative to the county's own 3-year base) |
+| Credit | 10 | Loans / GDP, deposits / GDP, loan-to-deposit ratio; loan and deposit growth, including relative to the province; `z_loan`, the continuous version of the label's credit component (relative to the county's own 3-year base) |
+| Economy | 14 | GDP level and growth, GDP per capita, primary and secondary sector shares, density and growth of large industrial firms, retail sales / GDP, fixed investment / GDP, rural income |
+| Coal | 7 | Coal-county flag, coal dependence, national coal-price change, dependence × price (current and previous year), closure flag, cumulative closure share |
+| Province | 6 | Provincial medians of county GDP, revenue and loan growth; region dummies |
+| Population | 4 | Registered population and its 3-year change, 3-year change in primary-school pupils, hospital beds per 10,000 people |
+| Stress history | 4 | Whether the fiscal or credit component triggered in year t, whether year t−1 was a stress event, number of stress events in the past 5 years |
+| Data quality | 4 | Number of break-level and definition-level issues this year, number of missing core variables, number of persistent level shifts in the past 3 years |
 
-完整字典见 `out/feature_dict.csv`。
+The full dictionary is in `out/feature_dict.csv`.
 
-### 煤炭特征的构造
-- **煤炭依赖度** = (基期产能 + 2016–2020 年关停产能) ÷ 2012 年 GDP，单位为万吨 / 亿元。基期产能表可能是关停之后的快照（见 [数据质量诊断报告](data_quality.md)），所以加回关停产能，近似还原关停前的总产能。
-- **全国煤价变化** = 国家统计局"煤炭开采和洗选业"工业生产者出厂价格指数（上年 = 100）的对数变化。2002–2012 年取自历年《中国统计年鉴》（2012 年为 97.0，见《中国统计年鉴 2013》表 10-11），2013–2024 年取自中商情报网整理的国家统计局数据。
-- **煤价冲击** = 煤炭依赖度 × 煤价变化：同样的煤价下跌，对越依赖煤炭的县冲击越大。
+### How the coal features are built
+- **Coal dependence** = (baseline capacity + capacity closed in 2016–2020) ÷ 2012 GDP, in 10,000 t per CNY 100 million. The baseline table may be a snapshot taken after closures (see [Data quality](data_quality.md)), so closed capacity is added back to approximate total capacity before closures.
+- **National coal-price change** = log change in the National Bureau of Statistics producer price index for coal mining and washing (previous year = 100). Values for 2002–2012 come from successive issues of the *China Statistical Yearbook* (97.0 for 2012, from Table 10-11 of the 2013 issue). Values for 2013–2024 are National Bureau of Statistics data compiled by 中商情报网 (AskCI).
+- **Coal-price shock** = coal dependence × coal-price change. The same price fall hits a more coal-dependent county harder.
 
 > [!NOTE]
-> **关停产能用的是 `close_num` 列**
-> FYP 关停表的两列标反了：`close_num` 实为关停产能（万吨/年），`capacity` 实为矿井数。已对照河北省 2016 年第一批关停公告逐县核实，见[数据质量诊断](data_quality.md)第 5 节。
+> **Closed capacity comes from the `close_num` column**
+> Two columns in the thesis closure table are swapped: `close_num` is actually closed capacity (10,000 t/yr) and `capacity` is actually the number of mines. This was verified county by county against Hebei's first closure notice of 2016; see Section 5 of [Data quality](data_quality.md).
 
-## 3. 筛选结果
+## 3. Screening results
 
 ![fig10_feature_auc.png](../reports/figures/fig10_feature_auc.png)
 
-**主要发现（单变量，方向均在验证期得到确认）：**
-- **当年贷款增速越低，下一年越容易新发压力。** 无论是原始增速、相对本省的增速，还是相对自身 3 年基准的偏离，都是最强的单变量信号。信贷收缩往往先于财政恶化出现。
-- **财政收入增速和自给率变化走弱，风险更高。**
-- **财政收入波动越大，风险越高。** 收入不稳定的县更容易突然恶化。
-- **自给率相对本省越高，风险略高。** 这是剩余的轻微均值回归，在模型里贡献不大。
-- **社零占比高、存款增长快的县，风险越低。** 代表本地消费和储蓄的韧性。
-- **煤炭特征的单变量区分度很弱**（AUC 0.46–0.50），模型里也几乎没有贡献，见 [建模与评估](modeling.md)。
+**Main findings (single features, all directions confirmed on the validation period):**
+- **Lower current-year loan growth means more new stress the following year.** Raw growth, growth relative to the province and deviation from the county's own 3-year base are all among the strongest single signals. Credit often contracts before fiscal conditions worsen.
+- **Weaker revenue growth and weaker changes in self-sufficiency mean higher risk.**
+- **More volatile fiscal revenue means higher risk.** Counties with unstable revenue are more likely to deteriorate suddenly.
+- **Higher self-sufficiency relative to the province means slightly higher risk.** This is mild residual mean reversion and contributes little to the model.
+- **Counties with a high retail share and fast deposit growth have lower risk.** These reflect resilient local consumption and saving.
+- **Coal features separate poorly on their own** (AUC 0.46–0.50) and contribute almost nothing to the model; see [Modeling and evaluation](modeling.md).
 
-**剔除的 7 个特征**（单变量几乎无区分度，且训练期与验证期方向相反）：`beds_pc`、`n_missing`、`gap_gdp`、`fai_gdp`、`exp_gdp`、`ln_inc_rural`、`coal_county`。这一版没有特征因高度相关被剔除。
+**Seven features were dropped** because they separated poorly on their own and changed direction between training and validation: `beds_pc`, `n_missing`, `gap_gdp`, `fai_gdp`, `exp_gdp`, `ln_inc_rural` and `coal_county`. None was dropped for high correlation in this version.
 
-煤炭类特征和 2016 年以后才有变化的关停特征，无论单变量结果如何都保留，留给模型检验。
+The other coal features and the closure features, which only vary from 2016, were kept whatever their single-feature results, so that the model could test them.
 
 > [!NOTE]
-> **筛选只是初步的**
-> 单变量筛选会漏掉"单独看没用、组合起来有用"的特征。被剔除的特征都留在 `features.csv` 里；用全部 61 个特征训练的模型，测试集表现与 54 个基本相同（AUC 0.766 对 0.763）。
+> **Screening is only a first pass**
+> Single-feature screening misses features that are useless alone but useful in combination. The dropped features remain in `features.csv`. A model trained without screening performs about the same on the test set as the 54-feature model (AUC 0.766 against 0.763).
 
-## 4. 输出
-- `out/features.csv`：26,472 行 × 61 个特征。`y_next` 为主目标（新发口径，今年已处于压力中的 2,452 行为空），`y_next_any` 为含延续口径，另有 `y_next_v1`、`y_next_b` 和切分列 `split`。
-- `out/features_score2023.csv`：2023 年 1,851 个县的特征，用来预测 2024 年。
-- `out/feature_screen.csv`：每个特征的缺失率、训练期 / 验证期 AUC、方向、是否保留及原因。
-- 新发口径的正例率：训练 4.7%、验证 6.4%、测试 5.5%。
+## 4. Outputs
+- `out/features.csv`: 26,472 rows × 61 features. `y_next` is the main target (new stress; empty for the 2,452 rows already under stress this year). `y_next_any` includes continuing stress. The file also has `y_next_v1`, `y_next_b` and the split column `split`.
+- `out/features_score2023.csv`: 2023 features for 1,851 counties, used to predict 2024.
+- `out/feature_screen.csv`: for each feature, the missing rate, training and validation AUC, direction, whether it was kept and why.
+- Positive rate for new stress: 4.7% in training, 6.4% in validation, 5.5% in test.
 
-## 文件
-- 代码：`src/features.py`（构造）、`src/feature_screen.py`（筛选与作图）
-- 数据：`out/features.csv`、`features_score2023.csv`、`feature_dict.csv`、`feature_screen.csv`、`feature_corr_pairs.csv`、`coal_ppi.csv`（煤价序列与来源）
+## Files
+- Code: `src/features.py` (construction), `src/feature_screen.py` (screening and plotting)
+- Data: `out/features.csv`, `features_score2023.csv`, `feature_dict.csv`, `feature_screen.csv`, `feature_corr_pairs.csv`, `coal_ppi.csv` (coal price series and sources)

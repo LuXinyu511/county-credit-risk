@@ -1,36 +1,36 @@
-"""模块一：县域数据库（2000–2024）质量诊断。
-输出：
-  out/flags_county.csv     每条问题一行（county-year-variable-check）
-  out/coverage_var_year.csv 变量×年份覆盖率
-  out/summary_county.json  报告用的汇总数字
-  out/fig_*.png            图
+"""Module 1: quality diagnostics for the county database (2000–2024).
+Outputs:
+  out/flags_county.csv      one row per issue (county-year-variable-check)
+  out/coverage_var_year.csv coverage by variable × year
+  out/summary_county.json   summary figures for the report
+  out/fig_*.png             figures
 """
 import json
 from common import *
 
-S = {}  # 汇总数字
+S = {}  # Summary figures
 raw = load_county("raw")
 lin = load_county("lin")
 keys = [k for k in KEY if k in raw.columns]
 
-# ---------- 1. 结构 ----------
+# ---------- 1. Structure ----------
 S["rows"], S["counties"] = len(raw), raw.code.nunique()
 S["years"] = [int(raw.year.min()), int(raw.year.max())]
 S["dup_county_year"] = int(raw.duplicated(["code", "year"]).sum())
-S["names_multi_code"] = int(raw.groupby("county").code.nunique().gt(1).sum())  # 同名县（如朝阳区）
+S["names_multi_code"] = int(raw.groupby("county").code.nunique().gt(1).sum())  # Counties sharing a name (e.g. Chaoyang District)
 S["bad_code_len"] = int((raw.code.astype(str).str.len() != 6).sum())
-# 县在库中出现的第一年（任何核心变量非缺失）
+# First year each county appears in the database (any core variable non-missing)
 anyv = raw[keys].notna().any(axis=1)
 first = raw[anyv].groupby("code").year.min()
 S["counties_first_data_after_2000"] = int((first > 2000).sum())
 S["counties_never_any_key"] = int(S["counties"] - first.size)
-# 两套农机总动力（单位不同：万千瓦 vs 千万瓦）
+# Two series for agricultural machinery power (units labelled differently: 10,000 kW vs 10 million W)
 a, b = raw["农业机械总动力(万千瓦特)"], raw["农用机械总动力(千万瓦)"]
 both = a.notna() & b.notna()
 S["agmach_both"] = int(both.sum())
 S["agmach_ratio_median"] = float((a[both] / b[both]).median()) if both.any() else None
 
-# ---------- 2. 缺失 ----------
+# ---------- 2. Missing data ----------
 cov = raw.groupby("year")[keys].apply(lambda x: x.notna().mean()).T
 cov.index = [LABEL[k] for k in cov.index]
 cov.round(3).to_csv("out/coverage_var_year.csv", encoding="utf-8-sig")
@@ -42,7 +42,7 @@ pc = raw.assign(c=raw[core].notna().all(axis=1)).groupby("prov").c.mean().sort_v
 S["core_complete_by_prov"] = pc.round(3).to_dict()
 S["core_complete_by_region"] = raw.assign(c=raw[core].notna().all(axis=1)).groupby("region").c.mean().round(3).to_dict()
 
-# 缺失是否与县的特征相关：2014 年贷款缺失 vs 非缺失 县的 GDP、财政自给率
+# Is missingness related to county characteristics? GDP and fiscal self-sufficiency of counties with vs without 2014 loan data
 r14 = raw[raw.year == 2014].copy()
 r14["miss_loan"] = r14.loan.isna()
 r14["selfsuff"] = r14.rev / r14.exp
@@ -50,18 +50,18 @@ g = r14.groupby("miss_loan").agg(gdp_med=("gdp", "median"), ss_med=("selfsuff", 
                                   west=("region", lambda s: (s == "西部").mean()))
 S["miss_loan_2014_profile"] = {str(k): {kk: (round(float(vv), 3) if pd.notna(vv) else None) for kk, vv in v.items()} for k, v in g.T.to_dict().items()}
 
-# 插值版：每个变量有多少值是插出来的（插值用到了未来年份 → 预测任务的前视偏差）
+# Interpolated version: how many values of each variable are filled in (interpolation uses future years -> look-ahead bias in prediction)
 imp = {}
 for k in keys:
     m = raw[k].isna() & lin[k].notna()
     imp[LABEL[k]] = round(float(m.mean()), 3)
 S["lin_imputed_share"] = imp
 
-# 停滞值：连续 3 年及以上数值完全相同（疑似沿用旧数据）
+# Stale values: identical for 3 or more years running (probably carried over from old data)
 def stale(s):
     same = s.eq(s.shift()) & s.notna()
     run = same.groupby((~same).cumsum()).cumsum()
-    return run >= 2  # 当前值与前两年都相同
+    return run >= 2  # Current value equals both of the previous two years
 st = {}
 flags = []
 for k in ["gdp", "rev", "exp", "loan", "dep", "pop_hukou", "firms", "retail"]:
@@ -71,7 +71,7 @@ for k in ["gdp", "rev", "exp", "loan", "dep", "pop_hukou", "firms", "retail"]:
     flags.append(f)
 S["stale_runs"] = st
 
-# ---------- 3. 逻辑一致性 ----------
+# ---------- 3. Logical consistency ----------
 def add(mask, var, check, val):
     mask = mask.fillna(False)
     flags.append(raw.loc[mask, ["code", "county", "prov", "year"]].assign(var=var, check=check, value=val[mask]))
@@ -89,7 +89,7 @@ cons["税收>财政收入"] = add(raw.tax > raw.rev * 1.01, "tax", "tax_gt_rev",
 ss = raw.rev / raw.exp
 cons["财政收入>支出"] = add(ss > 1, "rev", "selfsuff_gt_1", ss)
 cons["农村收入>城镇收入"] = add(raw.inc_rural > raw.inc_urban, "inc_rural", "rural_inc_gt_urban", raw.inc_rural / raw.inc_urban)
-pg_calc = raw.gdp / raw["pop"]  # 万元/万人 = 元/人
+pg_calc = raw.gdp / raw["pop"]  # (CNY 10,000) / (10,000 people) = CNY per person
 pr = raw.pgdp / pg_calc
 cons["人均GDP与GDP/常住人口偏离>30%"] = add((pr - 1).abs() > 0.3, "pgdp", "pgdp_mismatch", pr)
 lg = raw.loan / raw.gdp
@@ -102,7 +102,7 @@ cons["在岗职工>单位从业人员"] = add(raw.emp_urban > raw.emp * 1.01, "e
 S["consistency"] = cons
 S["pgdp_ratio_median"] = round(float(pr.median()), 3)
 
-# ---------- 4. 时间序列异常 ----------
+# ---------- 4. Time-series anomalies ----------
 jumps = {}
 spike = {}
 unit = {}
@@ -114,13 +114,13 @@ for k in ["gdp", "rev", "exp", "loan", "dep", "pop_hukou", "pop", "firms", "reta
     jumps[LABEL[k]] = {"n": int(yoy.notna().sum()), "up100": int((yoy > 1).sum()), "down50": int((yoy < -0.5).sum())}
     add(yoy > 1, k, "yoy_gt_+100%", yoy)
     add(yoy < -0.5, k, "yoy_lt_-50%", yoy)
-    # 单年尖峰：与前后两年相比都偏离 2 倍以上，且前后两年彼此接近 → 典型录入错误
+    # Single-year spike: differs by more than 2x from the years before and after, which are close to each other -> typical entry error
     r1, r2 = s / prev, s / nxt
     nb = (prev / nxt - 1).abs() < 0.3
     sp = (((r1 > 2) & (r2 > 2)) | ((r1 < 0.5) & (r2 < 0.5))) & nb
     spike[LABEL[k]] = int(sp.sum())
     add(sp, k, "single_year_spike", r1)
-    # 疑似单位错误：与相邻年比值接近 10 / 100 / 1000 / 10000
+    # Likely unit error: ratio to adjacent years close to 10 / 100 / 1000 / 10000
     lr = np.log10((s / prev).where(lambda x: x > 0))
     u = (lr.abs() > 0.9) & ((lr.abs() - lr.abs().round()).abs() < 0.06)
     unit[LABEL[k]] = int(u.sum())
@@ -129,8 +129,8 @@ S["jumps"] = jumps
 S["spikes"] = spike
 S["unit_10x"] = unit
 
-# ---------- 4b. 持续性跳变（水平断层）：跳升/跳降 3 倍以上，且下一年相对此前 3 年中位数仍维持 ----------
-# 单年尖峰检查抓不到这类错误（例：富锦市 2020 年起贷款余额被录成真实值的十几倍）
+# ---------- 4b. Persistent level shift: jump/drop of 3x or more that is maintained next year relative to the previous 3-year median ----------
+# The single-year spike check misses these errors (e.g. Fujin's loan balance from 2020 was recorded at more than ten times the true value)
 shift = {}
 for k in ["loan", "dep", "rev", "exp", "gdp"]:
     s = raw[k]
@@ -145,7 +145,7 @@ for k in ["loan", "dep", "rev", "exp", "gdp"]:
 S["level_shift"] = shift
 S["manual_corrections"] = pd.read_csv("data/manual_corrections.csv").to_dict("records")
 
-# ---------- 5. 统计修订断点 ----------
+# ---------- 5. Breaks from statistical revisions ----------
 raw["g_gdp"] = raw.gdp / raw.groupby("code").gdp.shift(1) - 1
 neg = raw.assign(n=raw.g_gdp < 0, v=raw.g_gdp.notna()).groupby("year").apply(
     lambda x: x.n.sum() / max(x.v.sum(), 1), include_groups=False)
@@ -154,16 +154,16 @@ pn = raw[raw.g_gdp.notna()].assign(n=lambda x: x.g_gdp < 0).pivot_table(index="p
 pn.round(3).to_csv("out/gdp_neg_share_prov_year.csv", encoding="utf-8-sig")
 med = raw[raw.g_gdp.notna()].pivot_table(index="prov", columns="year", values="g_gdp", aggfunc="median")
 med.round(3).to_csv("out/gdp_median_growth_prov_year.csv", encoding="utf-8-sig")
-# 列出最突出的 省-年 断点（中位增速 < -10%）
+# List the most prominent province-year breaks (median growth < -10%)
 br = med.stack().loc[lambda x: x < -0.10].sort_values()
 S["prov_year_breaks"] = [{"prov": p, "year": int(y), "median_growth": round(float(v), 3),
                           "neg_share": round(float(pn.loc[p, y]), 3)} for (p, y), v in br.items()]
-# 财政收入也看一下 2016 营改增、2020 疫情
+# Also look at fiscal revenue: 2016 VAT reform, 2020 pandemic
 raw["g_rev"] = raw.rev / raw.groupby("code").rev.shift(1) - 1
 S["rev_neg_share_by_year"] = raw.assign(n=raw.g_rev < 0, v=raw.g_rev.notna()).groupby("year").apply(
     lambda x: x.n.sum() / max(x.v.sum(), 1), include_groups=False).round(3).to_dict()
 
-# ---------- 汇总 flag 表 ----------
+# ---------- Combine the flag tables ----------
 F = pd.concat(flags, ignore_index=True)
 F["var_label"] = F["var"].map(LABEL)
 F.to_csv("out/flags_county.csv", index=False, encoding="utf-8-sig")
@@ -173,8 +173,8 @@ S["flagged_county_years"] = int(F[["code", "year"]].drop_duplicates().shape[0])
 S["flagged_cy_share"] = round(S["flagged_county_years"] / S["rows"], 3)
 json.dump(S, open("out/summary_county.json", "w"), ensure_ascii=False, indent=1, default=str)
 
-# ---------- 图 ----------
-# 图1 覆盖率热力图
+# ---------- Figures ----------
+# Fig 1: coverage heatmap
 fig, ax = plt.subplots(figsize=(10, 7.2))
 im = ax.imshow(cov.values, aspect="auto", cmap=CMAP, vmin=0, vmax=1)
 ax.set_yticks(range(len(cov)), cov.index, fontsize=8)
@@ -186,7 +186,7 @@ cb.set_label("非缺失比例", fontsize=8)
 ax.set_title("县域库核心变量覆盖率（变量 × 年份，原始数据）", loc="left", fontsize=11)
 fig.tight_layout(); fig.savefig("out/fig1_coverage.png"); plt.close()
 
-# 图2 GDP 负增长县占比（全国），突出 2019 年四经普修订
+# Fig 2: share of counties with negative GDP growth (national), highlighting the 2019 census revision
 fig, ax = plt.subplots(figsize=(9, 3.6))
 yrs = [y for y in neg.index if y > 2000]
 vals = [neg[y] for y in yrs]
@@ -202,7 +202,7 @@ ax.set_title(f"2019 年 {neg[2019]:.0%} 的县名义 GDP 下降，是普通年�
 ax.set_ylabel("名义 GDP 同比下降的县占比", fontsize=8)
 fig.tight_layout(); fig.savefig("out/fig2_gdp_neg.png"); plt.close()
 
-# 图3 省×年 GDP 中位增速热力图（2012–2024），发散色
+# Fig 3: province × year heatmap of median GDP growth (2012–2024), diverging colors
 from matplotlib.colors import TwoSlopeNorm, LinearSegmentedColormap
 div = LinearSegmentedColormap.from_list("div", ["#b8461c", "#eb6834", "#f6ac8a", "#efeeea", "#9ec5f4", "#3987e5", "#184f95"])
 m2 = med.loc[:, 2012:2024]
@@ -224,7 +224,7 @@ cb.ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, decimals=0
 ax.set_title("各省县域 GDP 增速中位数：标注了低于 −10% 的省-年", loc="left", fontsize=11)
 fig.tight_layout(); fig.savefig("out/fig3_prov_breaks.png"); plt.close()
 
-# 图4 核心变量完整度（按省）
+# Fig 4: completeness of core variables (by province)
 fig, ax = plt.subplots(figsize=(8, 7))
 ax.barh(pc.index, pc.values, color=C["blue"], height=0.68)
 for i, v in enumerate(pc.values):
@@ -236,8 +236,8 @@ ax.set_title("核心金融财政变量完整度（按省，2000–2024）", loc=
 fig.tight_layout(); fig.savefig("out/fig4_prov_complete.png"); plt.close()
 print(json.dumps({k: S[k] for k in ["rows", "counties", "flags_total", "flagged_cy_share", "consistency", "spikes", "unit_10x", "prov_year_breaks"]}, ensure_ascii=False, indent=1))
 
-# ---------- 6. 严重程度分级 + 县类型 ----------
-SEV = {  # error=大概率录入/单位错误；definition=统计口径差异，多数不是错；break=结构变化，需人工判断；low=信息量低
+# ---------- 6. Severity levels + county type ----------
+SEV = {  # error = probably an entry/unit error; definition = difference in statistical definition, mostly not an error; break = structural change, needs manual judgment; low = low information
     "negative": "error", "unit_jump_10x": "error", "single_year_spike": "error", "sector_sum_mismatch": "error",
     "rural_gt_total": "error", "rural_hh_gt_total": "error", "ind_gt_gdp2": "error", "loan_gdp_gt5": "error",
     "dep_gdp_gt5": "error", "pop_hukou_ratio": "error", "rural_inc_gt_urban": "error",

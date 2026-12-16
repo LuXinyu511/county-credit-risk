@@ -1,10 +1,10 @@
-"""模块二的图：fig7 绝对 vs 相对标签逐年；fig8 煤炭分组逐年；fig9 按省。"""
+"""Figures for Module 2: fig7 absolute vs relative labels by year; fig8 coal groups by year; fig9 by province."""
 from common import *
 P = pd.read_pickle("data/labels_full.pkl")
 L = pd.read_csv("out/county_labels.csv")
 w = L.year.between(2003, 2023)
 
-# fig7：绝对阈值 vs 推荐标签，逐年
+# fig7: absolute threshold vs main label, by year
 by = L[w].groupby("year")[["abs_stress", "stress"]].mean()
 fig, ax = plt.subplots(figsize=(9, 3.8))
 ax.plot(by.index, by.abs_stress, color=C["grey"], lw=2, marker="o", ms=4)
@@ -22,7 +22,7 @@ ax.set_ylabel("被标为压力事件的县占比", fontsize=8)
 ax.set_title(f"用绝对阈值，压力事件随全国性改革大起大落；主标签稳定在 {by.stress.min():.0%}–{by.stress.max():.0%}", loc="left", fontsize=10.5)
 fig.tight_layout(); fig.savefig("out/fig7_label_abs_vs_rel.png"); plt.close()
 
-# fig8：煤炭分组逐年
+# fig8: coal groups by year
 cg = P[P.year.between(2008, 2023)].groupby(["year", "coal_group"]).stress.mean().unstack()
 fig, ax = plt.subplots(figsize=(9, 3.8))
 ax.axvspan(2013.5, 2015.5, color="#efeeea", zorder=0)
@@ -32,7 +32,7 @@ ax.text(2016.15, 0.175, "去产能开始", fontsize=8, color=C["ink2"])
 ends = {g_: cg[g_].iloc[-1] for g_ in cg.columns}
 order = sorted(ends, key=ends.get)
 ypos, prev = {}, -1
-for g_ in order:  # 末端标签至少相隔 0.9 个百分点
+for g_ in order:  # Keep the end labels at least 0.9 percentage points apart
     ypos[g_] = max(ends[g_], prev + 0.009); prev = ypos[g_]
 for grp, col, lw in [("无煤矿县", C["grey"], 1.6), ("有煤矿未关停", "#7a7975", 1.6), ("关停县", C["blue"], 2.2)]:
     ax.plot(cg.index, cg[grp], color=col, lw=lw, marker="o", ms=3.5)
@@ -47,7 +47,7 @@ pre_txt = "此前两者相当" if abs(rel_pre) < 0.1 else (f"此前反而低 {ab
 ax.set_title(f"2014 年起，关停县的压力事件率比无煤矿县高约 {post['关停县'] / post['无煤矿县'] - 1:.0%}；{pre_txt}", loc="left", fontsize=10.5)
 fig.tight_layout(); fig.savefig("out/fig8_label_coal.png"); plt.close()
 
-# fig9：按省
+# fig9: by province
 bp = L[w].groupby("prov").stress.mean().sort_values()
 fig, ax = plt.subplots(figsize=(7.5, 7))
 nat = L.loc[w, "stress"].mean()

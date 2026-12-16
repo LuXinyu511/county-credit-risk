@@ -1,8 +1,8 @@
 # data/
 
-| 文件 | 内容 |
+| File | Contents |
 | --- | --- |
-| `raw/` | 原始数据（不入库），见 `raw/README.md` |
-| `coal_ppi.csv` | 全国"煤炭开采和洗选业"工业生产者出厂价格指数（上年 = 100），2002–2024 年，每行注明来源 |
-| `manual_corrections.csv` | 经官方统计公报核实的人工修正（目前为富锦市 2020–2021 年贷款、存款），每行注明依据 |
-| `*.pkl` | `src/load.py` 生成的中间文件（不入库） |
+| `raw/` | Raw data (not in the repository); see `raw/README.md` |
+| `coal_ppi.csv` | National producer price index for coal mining and washing (previous year = 100), 2002–2024, with a source for each row |
+| `manual_corrections.csv` | Manual corrections checked against official statistical bulletins (currently Fujin's 2020–2021 loans and deposits), with the basis for each row |
+| `*.pkl` | Intermediate files created by `src/load.py` (not in the repository) |

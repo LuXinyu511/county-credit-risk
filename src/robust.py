@@ -1,5 +1,5 @@
-"""稳健性检验：替代标签、特征组消融、煤炭县子样本。参数沿用 model.py 在验证集上选定的结果，测试集评估。
-输出 out/robust.csv
+"""Robustness checks: alternative labels, feature-group ablations, coal-county subsample. Uses the parameters model.py chose on validation; evaluated on the test set.
+Writes out/robust.csv
 """
 import json, warnings
 warnings.filterwarnings("ignore")

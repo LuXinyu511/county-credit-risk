@@ -2,6 +2,8 @@
 data/raw/*
 !data/raw/README.md
 data/*.pkl
+data/*.db
+sql_practice/expected/
 out/
 models/
 # 系统与编辑器

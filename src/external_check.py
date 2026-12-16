@@ -1,8 +1,8 @@
-"""外部检验：模型的分省风险排序 vs 2023 年 9 月"35 号文"划定的 12 个重点化债省份。
+"""External check: the model's provincial risk ranking vs the 12 priority debt-resolution provinces named in Document No. 35 (September 2023).
 
-名单依据融资平台债务压力，模型完全没有用到；这里用测试集里的预测（模型只用 2008–2015 年训练、
-2016–2017 年调参），所以模型训练时不可能"见过"这份名单。
-输出 out/external_check.json、out/fig17_key_provinces.png
+The list is based on the debt pressure of financing vehicles, which the model does not use. The check uses test-set predictions:
+the model is first trained on 2008–2015 and tuned on 2016–2017, then refitted on 2008–2017. Training did not use this list, which was published only in 2023.
+Writes out/external_check.json, out/fig17_key_provinces.png
 """
 import json
 from scipy.stats import mannwhitneyu
@@ -19,7 +19,7 @@ for yr in sorted(T.year.unique()):
     flag = g.index.map(on_list).values
     k = int(flag.sum()); n = len(g)
     top12 = int(flag[:12].sum())
-    # 置换检验：随机抽 k 个省作为"名单"，前 12 名里平均有多少个
+    # Permutation test: draw k provinces at random as the "list" and count how many fall in the top 12
     perm = np.array([rng.permutation(flag)[:12].sum() for _ in range(20000)])
     R["by_year"][int(yr)] = dict(
         provinces=n, on_list=k, top12_on_list=top12, top12_expected=round(12 * k / n, 1),
@@ -33,7 +33,7 @@ for y, v in R["by_year"].items():
     print(y, f"前 12 名中在名单上 {v['top12_on_list']}/{v['on_list']}（随机期望 {v['top12_expected']}），置换 p={v['perm_p']}，MWU p={v['mwu_p']}")
 print("2024 打分前 12 名中在名单上：", R["score_2024_top12_on_list"])
 
-# ---------- fig17：2022 年特征（预测 2023 年）的分省平均风险 ----------
+# ---------- fig17: mean predicted risk by province from 2022 features (predicting 2023) ----------
 YR = 2022
 g = T[T.year == YR].groupby("prov").p_hgb.mean().sort_values()
 flag = g.index.map(on_list)

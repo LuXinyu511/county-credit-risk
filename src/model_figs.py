@@ -1,4 +1,4 @@
-"""模块三的图：fig11 捕获曲线；fig12 特征类别重要性；fig13 部分依赖；fig14 2024 年分省预测风险。"""
+"""Figures for Module 3: fig11 capture curve; fig12 importance by feature group; fig13 partial dependence; fig14 predicted 2024 risk by province."""
 import json
 from common import *
 
@@ -14,7 +14,7 @@ def gains(s):
     x = np.arange(1, len(s) + 1) / len(s)
     return x, cum
 
-# ---------- fig11 捕获曲线 ----------
+# ---------- fig11 capture curve ----------
 fig, ax = plt.subplots(figsize=(7.2, 4.6))
 ax.plot([0, 1], [0, 1], color=C["grey"], lw=1, ls="--")
 ax.text(0.42, 0.36, "随机挑选", fontsize=8, color=C["ink2"], rotation=33)
@@ -39,7 +39,7 @@ ax.grid(color="#e6e5e0", lw=0.6); ax.set_axisbelow(True)
 ax.set_title(f"测试集（2019–2023 年）：只看风险最高的 10%，就能抓到 {h10:.0%} 的新发压力事件", loc="left", fontsize=10)
 fig.tight_layout(); fig.savefig("out/fig11_capture.png"); plt.close()
 
-# ---------- fig12 类别重要性 ----------
+# ---------- fig12 importance by group ----------
 G = pd.read_csv("out/importance_group.csv").sort_values("pr_auc_drop")
 G["share"] = G.pr_auc_drop.clip(lower=0) / G.pr_auc_drop.clip(lower=0).sum()
 fig, ax = plt.subplots(figsize=(7, 3.6))
@@ -55,7 +55,7 @@ fs = G.set_index("category").share
 ax.set_title(f"财政和信贷两类特征贡献了模型 {fs['财政'] + fs['信贷']:.0%} 的预测力，煤炭特征几乎为零", loc="left", fontsize=10)
 fig.tight_layout(); fig.savefig("out/fig12_importance.png"); plt.close()
 
-# ---------- fig13 部分依赖 ----------
+# ---------- fig13 partial dependence ----------
 pdp = json.load(open("out/pdp.json"))
 D = pd.read_csv("out/feature_dict.csv").set_index("feature")
 short = {"rel_g_loan": "贷款增速 − 本省中位数", "rel_d_ss": "自给率年变化 − 本省中位数", "z_loan": "贷款相对自身 3 年基准（z）",
@@ -81,7 +81,7 @@ fig.suptitle("最重要的 6 个特征：贷款增速和财政自给率相对走
              x=0.01, ha="left", fontsize=10)
 fig.tight_layout(); fig.savefig("out/fig13_pdp.png"); plt.close()
 
-# ---------- fig14 2024 年分省预测风险 ----------
+# ---------- fig14 predicted 2024 risk by province ----------
 B = pd.read_csv("out/risk_2024_by_prov.csv").sort_values("mean_p")
 nat = pd.read_csv("out/risk_2024.csv").p_2024.mean()
 fig, ax = plt.subplots(figsize=(7.5, 7))

@@ -1,178 +1,177 @@
-# 数据质量诊断报告
+# Data Quality Report
 
-[数据质量诊断](data_quality.md) · [风险标签设计](label_design.md) · [特征工程](features.md) · [建模与评估](modeling.md)
+[Data quality](data_quality.md) · [Label design](label_design.md) · [Features](features.md) · [Modeling and evaluation](modeling.md) · [中文](zh/data_quality.md)
 
 > [!NOTE]
-> **结论**
-> 县域库可以用，但 FYP 的关停产能数据要先修正。研究对象限定为 1,851 个县和县级市时，GDP、财政收支、存贷款五项核心变量的完整率为 96%。真正的问题集中在三处：
-> 1. **FYP 关停表两列标反**（已对照官方公告核实），`exit_ratio` 需要重算；二值 DID 不受影响。
-> 2. **GDP 含统计修订断点**：2019 年有 27% 的县名义 GDP 下降。
-> 3. **缺失不是随机的**：市辖区完整率仅 24%，且缺失的县更富。
+> **Summary**
+> The county database is usable, but the closed-capacity data from the undergraduate thesis ("thesis data" below) must be corrected first. With the sample limited to 1,851 counties and county-level cities, the five core variables (GDP, fiscal revenue, fiscal expenditure, deposits, loans) are 96% complete. The real problems are in three places:
+> 1. **Two columns in the thesis closure table are swapped** (verified against official notices). `exit_ratio` must be recalculated; the binary DID is not affected.
+> 2. **GDP contains breaks from statistical revisions.** Nominal GDP fell in 27% of counties in 2019.
+> 3. **Data are not missing at random.** Urban districts are only 24% complete, and counties with missing data are richer.
 >
-> 另有约 2.2% 的县-年（1,552 个）存在大概率的录入或单位错误，已在标记面板中置空，原值另存。另一类"持续性跳变"错误见第 3 节末尾。
+> About 2.2% of county-years (1,552) also contain likely entry or unit errors. These are blanked in the flagged panel, with the original values stored separately. A further type of error, the persistent level shift, is covered at the end of Section 3.
 
-## 1. 诊断范围与方法
+## 1. Scope and method
 
-以县域库原始数据为主：2,771 个县 × 2000–2024 年，共 69,275 行，没有重复的县-年。线性插值版和 ARIMA 版只用来对照哪些值是填补出来的。
+The main source is the raw county database: 2,771 counties × 2000–2024, 69,275 rows, with no duplicate county-years. The linearly interpolated and ARIMA versions are used only to see which values were filled in.
 
-| 文件 | 内容 | 规模 |
+| File | Contents | Size |
 | --- | --- | --- |
-| 中国县域数据库 v202603 | 83 个变量，原始 / 线性插值 / ARIMA 三版 | 2,771 县，2000–2024 |
-| data_FYP | 县级关停记录（capacity、close_num） | 513 行，284 县，2016–2025 |
-| coal_capacity_adjusted | 县级基期煤矿产能 + 公告调整明细 | 654 县，合计 310,485 万吨/年 |
-| fyp_env_panel | PM2.5、风速、降水、SO₂ + 处理变量 | 2,877 县，2014–2020 |
-| fyp_econ_panel | 人均 GDP、二产、人口、财政、收入 + 处理变量 | 2,771 县，2014–2021 |
-| 环境原始数据 | 环境面板的来源表 | SO₂ 仅 11 省 264 县 |
+| China county database v202603 | 83 variables in raw, linearly interpolated and ARIMA versions | 2,771 counties, 2000–2024 |
+| data_FYP | County closure records (`capacity`, `close_num`) | 513 rows, 284 counties, 2016–2025 |
+| coal_capacity_adjusted | County baseline coal-mine capacity and details of notice-based adjustments | 654 counties, 3,104.85 million t/yr in total |
+| fyp_env_panel | PM2.5, wind speed, precipitation, SO₂ and treatment variables | 2,877 counties, 2014–2020 |
+| fyp_econ_panel | GDP per capita, secondary sector, population, public finance, income and treatment variables | 2,771 counties, 2014–2021 |
+| Raw environmental data | Source table for the environmental panel | SO₂ covers only 264 counties in 11 provinces |
 
-检查分五类：结构、缺失、逻辑一致性（13 条规则）、时间序列异常、统计修订断点。每条问题按严重程度分为四级：
+There are five types of check: structure, missingness, logical consistency (13 rules), time-series anomalies and breaks from statistical revisions. Issues are graded as follows:
 
-| 级别 | 含义 | 处理 | 条数 |
+| Level | Meaning | Treatment | Count |
 | --- | --- | --- | --- |
-| error | 大概率是录入或单位错误 | 置空，原值另存 | 1,737 |
-| break | 单年翻倍或腰斩，原因待判断 | 标记 | 10,420 |
-| definition | 统计口径差异，多数不是错误 | 保留 | 8,999 |
-| low | 连续 3 年数值相同 | 保留，作为提示 | 7,873 |
-| shift | 持续性跳变：跳升或跳降 3 倍以上，且下一年仍维持（后续新增） | 保留数值，构造标签时排除受影响的窗口 | 554 |
+| error | Probably an entry or unit error | Blanked, original value stored separately | 1,737 |
+| break | Doubled or halved in one year, cause to be determined | Flagged | 10,420 |
+| definition | Difference in statistical definition, mostly not an error | Kept | 8,999 |
+| low | Same value for 3 years running | Kept, as a hint | 7,873 |
+| shift | Persistent level shift: a jump or drop of 3 times or more that is maintained the following year (added later) | Value kept; affected windows excluded when building the label | 554 |
 
-## 2. 县域库：缺失结构
+## 2. County database: structure of missing data
 
-缺失几乎全部集中在 920 个市辖区。县（1,467 个）和县级市（384 个）的财政、存贷款、GDP 覆盖率都在 98–99%。
+Almost all missing data are in the 920 urban districts. For counties (1,467) and county-level cities (384), coverage of public finance, deposits, loans and GDP is 98–99%.
 
-| 变量 | 全部县-年 | 县 + 县级市 | 市辖区 |
+| Variable | All county-years | Counties + county-level cities | Urban districts |
 | --- | --- | --- | --- |
-| 财政收入 | 89% | 99% | 69% |
-| 财政支出 | 89% | 99% | 67% |
-| 金融机构贷款余额 | 77% | 99% | 33% |
-| 城乡居民储蓄存款 | 76% | 99% | 32% |
-| 地区生产总值 | 85% | 98% | 59% |
-| 户籍人口 | 89% | 99% | 69% |
-| 规上工业企业数 | 79% | 96% | 43% |
-| 社会消费品零售总额 | 75% | 83% | 58% |
-| 农村居民人均可支配收入 | 63% | 74% | 41% |
-| 人均 GDP | 59% | 70% | 37% |
-| 城镇固定资产投资 | 57% | 69% | 33% |
-| 城镇居民人均可支配收入 | 38% | 40% | 33% |
-| 各项税收 | 25% | 29% | 17% |
+| Fiscal revenue | 89% | 99% | 69% |
+| Fiscal expenditure | 89% | 99% | 67% |
+| Loan balance of financial institutions | 77% | 99% | 33% |
+| Household savings deposits | 76% | 99% | 32% |
+| GDP | 85% | 98% | 59% |
+| Registered population | 89% | 99% | 69% |
+| Number of large industrial firms | 79% | 96% | 43% |
+| Retail sales of consumer goods | 75% | 83% | 58% |
+| Rural disposable income per capita | 63% | 74% | 41% |
+| GDP per capita | 59% | 70% | 37% |
+| Urban fixed-asset investment | 57% | 69% | 33% |
+| Urban disposable income per capita | 38% | 40% | 33% |
+| Tax revenue | 25% | 29% | 17% |
 
 ![fig1_coverage.png](../reports/figures/fig1_coverage.png)
 
-- **缺失与县的特征相关。** 2014 年贷款数据缺失的 638 个县，GDP 中位数约 246 亿元，财政自给率中位数 0.74；有数据的 2,133 个县分别是 110 亿元和 0.30。直接删掉缺失行，样本会偏向较穷的县。
-- **按省看是"东部反而差"。** 五项核心变量同时有值的比例：上海 7%、天津 25%、北京 30%，重庆 94%。原因是这些地方市辖区占比高。
-- **插值版不能用于预测。** 线性插值用了"未来"年份的值，用作特征会造成前视偏差（look-ahead bias）；而它对核心变量只多填了 0.3–1.4% 的值。
-- 其他：原始表最后有一行页脚广告和一个空列，已删除；"农业机械总动力"出现两次，两列单位标注不同，但数值比为 1.0。
+- **Missingness is related to county characteristics.** The 638 counties with no loan data in 2014 had a median GDP of about CNY 24.6 billion and median fiscal self-sufficiency of 0.74. For the 2,133 counties with data, the figures were CNY 11.0 billion and 0.30. Simply dropping rows with missing data would tilt the sample toward poorer counties.
+- **By province, the richer east looks worse.** All five core variables are present in only 7% of county-years in Shanghai, 25% in Tianjin and 30% in Beijing, against 94% in Chongqing, because urban districts make up a large share of those places.
+- **The interpolated version cannot be used for prediction.** Linear interpolation uses values from future years, which creates look-ahead bias in features, and it fills only 0.3–1.4% more of the core variables.
+- Other: one advertising footer row and one empty column in the raw table were removed. "Total power of agricultural machinery" appears twice with different units, but the ratio of the two columns is 1.0.
 
 ![fig4_prov_complete.png](../reports/figures/fig4_prov_complete.png)
 
-## 3. 县域库：异常值与逻辑一致性
+## 3. County database: outliers and logical consistency
 
-确定的错误值不多。数量大的"不一致"大多是统计口径差异，不应当作错误删掉。
+There are few definite errors. Most of the numerous "inconsistencies" are differences in statistical definition and should not be deleted as errors.
 
-| 检查 | 条数 | 级别 | 判断 |
+| Check | Count | Level | Assessment |
 | --- | --- | --- | --- |
-| 单年尖峰（前后两年接近，当年偏离 2 倍以上） | 629 | error | 典型的录入错误，城镇固投、财政收入、存款最多 |
-| 与相邻年比值接近 10 / 100 / 1000 倍 | 258 | error | 单位错误（元 / 万元） |
-| 乡村人口 > 常住人口 | 372 | error | 口径混用或录入错误 |
-| 工业增加值 > 第二产业 | 166 | error | 子项大于总项 |
-| 乡村户数 > 总户数 | 115 | error | 同上 |
-| 贷款或存款 / GDP > 5 | 76 | error | 多为单位错误 |
-| 常住 / 户籍人口 < 0.3 或 > 3 | 62 | error | 人口单位或口径错误 |
-| 三次产业之和偏离 GDP > 5% | 52 | error | 分项与总量未同步修订 |
-| 税收 > 财政一般预算收入 | 3,209 | definition | 集中在 2013–2017 年，"各项税收"应含中央分成 |
-| 在岗职工 > 单位从业人员 | 2,417 | definition | 两列比值中位数为 1.0，多为同一个数 |
-| 财政收入 > 支出 | 1,978 | definition | 81% 是市辖区，可能是真实情况 |
-| 人均 GDP 与 GDP / 常住人口偏离 > 30% | 1,395 | definition | 集中在 2010–2013 年，人口口径不同 |
-| 单年增长 > 100% 或下降 > 50% | 10,420 | break | 需结合统计修订判断 |
-| 连续 3 年数值完全相同 | 7,873 | low | 主要是户籍人口和规上企业数，GDP 没有一例 |
+| Single-year spike (years before and after are close, this year deviates by more than 2 times) | 629 | error | Typical entry errors, most often in urban fixed investment, fiscal revenue and deposits |
+| Ratio to adjacent years close to 10 / 100 / 1,000 | 258 | error | Unit errors (CNY vs CNY 10,000) |
+| Rural population > resident population | 372 | error | Mixed definitions or entry errors |
+| Industrial value added > secondary sector | 166 | error | Part larger than whole |
+| Rural households > total households | 115 | error | Same as above |
+| Loans or deposits / GDP > 5 | 76 | error | Mostly unit errors |
+| Resident / registered population < 0.3 or > 3 | 62 | error | Unit or definition errors in population |
+| Sum of three sectors differs from GDP by > 5% | 52 | error | Components and total not revised together |
+| Tax revenue > general budget revenue | 3,209 | definition | Concentrated in 2013–2017; tax revenue probably includes the central government's share |
+| On-post staff > employees of units | 2,417 | definition | Median ratio of the two columns is 1.0; mostly the same number |
+| Fiscal revenue > expenditure | 1,978 | definition | 81% are urban districts; may be real |
+| GDP per capita differs from GDP / resident population by > 30% | 1,395 | definition | Concentrated in 2010–2013; different population definitions |
+| Growth > 100% or fall > 50% in one year | 10,420 | break | To be judged together with statistical revisions |
+| Identical value for 3 years running | 7,873 | low | Mainly registered population and number of large firms; no cases for GDP |
 
-例子：陕西太白县 2006 年的贷款和存款都只有前一年的约千分之一，下一年又恢复，是单位录错了。负值有 2 个：贵州沿河县 2013 年的工业增加值，云南禄劝县 2022 年的财政收入。
+For example, loans and deposits for Taibai County, Shaanxi, in 2006 are both about one-thousandth of the previous year's values and return to normal the next year, which is a unit error. There are 2 negative values: industrial value added for Yanhe County, Guizhou, in 2013, and fiscal revenue for Luquan County, Yunnan, in 2022.
 
-### 持续性跳变与人工修正
+### Persistent level shifts and manual corrections
 
-核对 2024 年风险第 1 名富锦市时发现，县域库中它 2020–2021 年的贷款余额（1,185 亿、1,222 亿元）与官方统计公报矛盾：[2021 年公报](https://fujin.gov.cn/f/view-33738-ee8739401798493085c3ba76ad7ee429.html)为 790.5 亿元，且比上年增长 938.1%，倒推 2020 年约 76 亿元。这类错误不是单年尖峰，而是"跳上去之后一直停在高位"，上面的检查抓不到。
+While checking Fujin, the top county for 2024 risk, I found that its 2020–2021 loan balances in the county database (CNY 118.5 billion and CNY 122.2 billion) contradict the official bulletins. The [2021 bulletin](https://fujin.gov.cn/f/view-33738-ee8739401798493085c3ba76ad7ee429.html) gives CNY 79.05 billion, up 938.1% on the year, which implies about CNY 7.6 billion in 2020. This error is not a single-year spike but a jump that stays high, so the checks above do not catch it.
 
-**处理：**
-1. **人工修正**（`data/manual_corrections.csv`）：富锦市 2021 年贷款和住户存款改为公报值；2020 年没有公报原值，置空。
-2. **新增检查**：跳升或跳降 3 倍以上，且下一年相对此前 3 年中位数仍维持（≥ 2.5 倍或 ≤ 0.4 倍），记为 shift 级。
+**Treatment:**
+1. **Manual correction** (`data/manual_corrections.csv`): Fujin's 2021 loans and household deposits were changed to the bulletin values. No bulletin value was available for 2020, so those cells were blanked.
+2. **New check:** a jump or drop of 3 times or more that is still maintained the following year relative to the median of the previous 3 years (≥ 2.5 times or ≤ 0.4 times) is recorded at the shift level.
 
-| 变量 | 持续跳升 | 持续跳降 | 涉及县数 |
+| Variable | Persistent jumps | Persistent drops | Counties |
 | --- | --- | --- | --- |
-| 贷款余额 | 122 | 34 | 117 |
-| 财政收入 | 116 | 55 | 147 |
-| 储蓄存款 | 88 | 32 | 83 |
-| 财政支出 | 61 | 5 | 66 |
+| Loan balance | 122 | 34 | 117 |
+| Fiscal revenue | 116 | 55 | 147 |
+| Savings deposits | 88 | 32 | 83 |
+| Fiscal expenditure | 61 | 5 | 66 |
 | GDP | 35 | 6 | 40 |
 
-（全样本，含市辖区，2000–2024 年。）这些跳变有的是真实的（如富锦市 2021 年的大额贷款），有的是单位或口径错误，无法自动区分，所以数值保留不动，只在构造标签时排除受影响的窗口，见 [风险标签设计](label_design.md)。
+(Full sample including urban districts, 2000–2024.) Some of these shifts are real, such as Fujin's large 2021 loans; others are unit or definition errors. They cannot be told apart automatically, so the values are kept and only the affected windows are excluded when building the label; see [Label design](label_design.md).
 
-## 4. 县域库：统计修订与"挤水分"断点
+## 4. County database: breaks from statistical revisions
 
-GDP 下滑在这份数据里很大一部分不是经济衰退，而是统计修订。这是对后续建模影响最大的发现。
+Many GDP declines in these data are statistical revisions rather than recessions. This finding matters most for the modeling that follows.
 
 ![fig2_gdp_neg.png](../reports/figures/fig2_gdp_neg.png)
 
-| 省-年 | 县域 GDP 增速中位数 | 负增长县占比 | 最可能的原因 |
+| Province-year | Median county GDP growth | Counties with negative growth | Most likely cause |
 | --- | --- | --- | --- |
-| 天津 2019 | −29% | 100% | 滨海新区核减 + 四经普修订 |
-| 吉林 2019 | −26% | 85% | 四经普修订 |
-| 内蒙古 2017 | −26% | 100% | 自治区主动核减注水数据 |
-| 辽宁 2016 | −20% | 92% | 挤水分 + 东北经济下行 |
-| 山东 2019 | −15% | 86% | 四经普修订 |
-| 吉林 2017 | −10% | 76% | 数据核减 |
+| Tianjin 2019 | −29% | 100% | Downward revision for Binhai New Area + Fourth Economic Census |
+| Jilin 2019 | −26% | 85% | Fourth Economic Census revision |
+| Inner Mongolia 2017 | −26% | 100% | Regional government removed inflated figures |
+| Liaoning 2016 | −20% | 92% | Removal of inflated figures + downturn in the northeast |
+| Shandong 2019 | −15% | 86% | Fourth Economic Census revision |
+| Jilin 2017 | −10% | 76% | Downward data revision |
 
-财政收入也有政策性下降：2020 年 35% 的县财政收入下降（疫情、减税降费），2022 年达 42%（增值税留抵退税）。这些是全国性的，不代表单个县有风险。
+Fiscal revenue also fell for policy reasons: it declined in 35% of counties in 2020 (pandemic, tax and fee cuts) and 42% in 2022 (VAT credit refunds). These falls were nationwide and do not indicate risk in an individual county.
 
 ![fig3_prov_breaks.png](../reports/figures/fig3_prov_breaks.png)
 
-## 5. FYP 数据：关停表两列标反
+## 5. Thesis data: two swapped columns in the closure table
 
-`capacity` 很可能是关停矿井数，`close_num` 才是关停产能（万吨/年）。
+`capacity` is most likely the number of mines closed, and `close_num` is the closed capacity (10,000 t/yr).
 
-| 证据 | 按原列名理解 | 两列互换后 |
+| Evidence | Reading the columns as named | After swapping |
 | --- | --- | --- |
-| 取值形态 | `capacity` 有 87% 是 1–5 的小整数 | `close_num` 集中在 30、60、45、15、6、120、90、9 等产能标准档位 |
-| 单矿产能中位数 | 约 450 吨/年，不可能 | 约 22 万吨/年，合理 |
-| 山西 2016–2018 年 | 仅 69 万吨 | 69 座矿、5,090 万吨；官方为 88 座、8,841 万吨（不含央企） |
-| 合计 | 1,487 万吨 | 3.5 亿吨（仅 11 省）；全国 2016–2020 年共退出约 9.8 亿吨 |
+| Pattern of values | 87% of `capacity` values are small integers from 1 to 5 | `close_num` clusters at standard capacity tiers such as 30, 60, 45, 15, 6, 120, 90 and 9 |
+| Median capacity per mine | About 450 t/yr, impossible | About 220,000 t/yr, plausible |
+| Shanxi, 2016–2018 | Only 0.69 million t | 69 mines, 50.90 million t; official figures are 88 mines and 88.41 million t (excluding centrally owned firms) |
+| Total | 14.87 million t | 350 million t (11 provinces only); about 980 million t were closed nationwide in 2016–2020 |
 
 ![fig5_close_num_tiers.png](../reports/figures/fig5_close_num_tiers.png)
 
 > [!CAUTION]
-> **对 FYP 的影响**
-> 面板中的 `exit_capacity`、`cum_exit_capacity` 全部取自 `capacity` 列（逐行核对，100% 吻合），所以 `exit_ratio` 实际是"矿井数 ÷ 万吨产能"，没有经济含义。连续强度回归需要重算后重跑。`did`、`ever_exit`、`first_exit_year` 不受影响，且定义已核对一致。
+> **Effect on the thesis**
+> `exit_capacity` and `cum_exit_capacity` in the panel are taken entirely from the `capacity` column (checked row by row, 100% match). `exit_ratio` is therefore "number of mines ÷ capacity in 10,000 t", which has no economic meaning. Regressions using continuous intensity need to be recalculated and rerun. `did`, `ever_exit` and `first_exit_year` are not affected, and their definitions were checked and are consistent.
 
 > [!TIP]
-> **已核实**
-> 河北省 2016 年第一批关闭煤矿公告中，峰峰矿区（2 座，40 + 55 = 95 万吨/年）、井陉矿区（1 座，30）、尚义县（1 座，30）、康保县（1 座，15）、涿鹿县（1 座，15）的矿井数和产能，与 FYP 数据的 `capacity` / `close_num` 完全一致。武安市第一批为陶一（65）、康城（50）、阳邑（36）3 座共 151 万吨，FYP 记录为 4 座 166 万吨，应是加上了后续批次。**两列确实标反了。**
-> 来源：[河北省 2016 年煤炭行业化解过剩产能关闭煤矿公告（第一批）](https://www.mysteel.com/16/1209/13/F3128B918A6BE808.html)
+> **Verified**
+> In Hebei's first coal-mine closure notice of 2016, the number of mines and the capacity (10,000 t/yr) for Fengfeng Mining District (2 mines, 40 + 55 = 95), Jingxing Mining District (1 mine, 30), Shangyi County (1 mine, 30), Kangbao County (1 mine, 15) and Zhuolu County (1 mine, 15) match `capacity` / `close_num` in the thesis data exactly. Wu'an's first batch was 3 mines, Taoyi (65), Kangcheng (50) and Yangyi (36), 151 in total. The thesis data record 4 mines and 166, probably because a later batch was added. **The two columns are indeed swapped.**
+> Source: [Hebei 2016 notice on coal mines closed to reduce excess capacity, first batch (in Chinese)](https://www.mysteel.com/16/1209/13/F3128B918A6BE808.html)
 
-## 6. FYP 数据：基期产能、SO₂ 与面板合并
+## 6. Thesis data: baseline capacity, SO₂ and panel merging
 
-**基期产能表可能不是 2014 年的。**
-- 按 `close_num` 计算，能匹配上的 205 个县中有 56 个累计关停超过"基期"产能；另有 79 个关停县（28%）在基期表里找不到。最合理的解释是：这张表来自较晚年份的公告，已经扣除了关停的矿。
-- 213 条公告调整未能落到县，合计 28,067 万吨，占总量 9%；已应用的 470 条中，116 条只匹配到了地级市。
+**The baseline capacity table may not be from 2014.**
+- By `close_num`, cumulative closures exceed "baseline" capacity in 56 of the 205 counties that can be matched, and another 79 closure counties (28%) are not in the baseline table at all. The most plausible explanation is that the table comes from a later notice that already excludes closed mines.
+- 213 notice-based adjustments, 280.67 million t in total or 9% of the overall amount, could not be assigned to a county. Of the 470 that were applied, 116 were matched only to the prefecture level.
 
 ![fig6_exit_vs_base.png](../reports/figures/fig6_exit_vs_base.png)
 
-**面板合并丢了对照组。**
-- 302 个"有煤矿但从未关停"的县，`base_capacity_2014` 只在 2014 年有值，所以它们在 2015–2020 年的 `exit_ratio` 为空，强度回归里最好的对照组被丢掉了。
-- 关停县在 2016 年及之后的县-年里，25% 的 `exit_ratio` 为空。
-- 11 个关停县没有进入环境面板；7 条关停记录在 2021–2025 年，超出面板范围。关停表有 28 个、基期表有 82 个、环境面板有 128 个行政区划代码在县域库里找不到，多半是撤县设区前后的新旧代码。
+**Panel merging lost part of the control group.**
+- For the 302 counties that have mines but never closed any, `base_capacity_2014` has a value only in 2014, so `exit_ratio` is empty for 2015–2020. The best control group for the intensity regression was lost.
+- `exit_ratio` is empty for 25% of county-years in closure counties from 2016 onward.
+- 11 closure counties are missing from the environmental panel, and 7 closure records fall in 2021–2025, outside the panel. Administrative codes not found in the county database number 28 in the closure table, 82 in the baseline table and 128 in the environmental panel, mostly old and new codes around county-to-district conversions.
 
-**环境变量与经济面板。**
-- **SO₂：** 环境面板的 1,827 个观测中，只有 395 个是原始值，78% 是填补的；填补值中有 22% 与上一年完全相同。
-- **气象：** 2014 年风速和降水的覆盖率只有 44% 和 43%；降水取值在 0.0007–0.0079 之间，单位应在论文中注明。
-- **经济面板：** 有 128 个 GDP 值在原始库中为空，但与插值版一致，说明面板中混入了插值。常住人口覆盖率从 2014 年的 95% 降到 2021 年的 50%。
+**Environmental variables and the economic panel.**
+- **SO₂:** only 395 of the 1,827 observations in the environmental panel are original values; 78% are filled in, and 22% of the filled values are identical to the previous year's.
+- **Weather:** coverage of wind speed and precipitation in 2014 is only 44% and 43%. Precipitation ranges from 0.0007 to 0.0079; the unit should be stated in the thesis.
+- **Economic panel:** 128 GDP values are empty in the raw database but match the interpolated version, so interpolated values have been mixed into the panel. Coverage of resident population falls from 95% in 2014 to 50% in 2021.
 
-## 7. 在风险预警模型中的处理方式
+## 7. Treatment in the early-warning model
 
-1. **样本：** 1,851 个县和县级市，市辖区单独报告或排除。
-2. **错误值：** 使用标记面板中已清洗的列（非市辖区样本共置空 1,040 个单元格），比率类特征再按 1% / 99% 缩尾。
-3. **缺失值：** 不用插值版；树模型直接处理缺失，另加"是否缺失"指示变量。
-4. **风险标签：** 只用财政自给率和贷款余额，不用受统计修订影响较大的 GDP；全国性冲击用相对全省中位数的偏离来剔除；窗口内有持续性跳变的事件不判定。
-5. **煤炭特征：** 用 `close_num` 作为关停产能，煤炭依赖度 =（基期产能 + 关停产能）/ 2012 年 GDP。
-6. **不使用：** 税收、用电量、SO₂。
+1. **Sample:** 1,851 counties and county-level cities; urban districts are reported separately or excluded.
+2. **Errors:** the cleaned columns of the flagged panel are used (1,040 cells blanked in the sample without urban districts), and ratio features are winsorized at 1% / 99%.
+3. **Missing values:** the interpolated version is not used. Tree models handle missing values directly, with added missing-value indicators.
+4. **Risk label:** uses only fiscal self-sufficiency and loan balance, not GDP, which is heavily affected by revisions. Nationwide shocks are removed by measuring deviation from the provincial median. Events with a persistent level shift inside the window are left undetermined.
+5. **Coal features:** `close_num` is used as closed capacity; coal dependence = (baseline capacity + closed capacity) / 2012 GDP.
+6. **Not used:** tax revenue, electricity use, SO₂.
 
-## 附：来源
-- [中国能源报：煤炭去产能告别以产量论英雄（2020-09-28）](https://paper.people.com.cn/zgnyb/html/2020-09/28/content_2011731.htm)：山西 2016–2018 年关闭煤矿数量与退出产能
-- [东方财富行业研报（2021-06）](https://pdf.dfcfw.com/pdf/H3_AP202106071496498035_1.pdf)：2016–2020 年全国退出产能约 9.8 亿吨
-- 在线版：[县域数据质量诊断报告](https://claude.ai/artifact/MP4UCE1UoRZieFs4D5uEw4)
+## Sources
+- [China Energy News, 28 September 2020 (in Chinese)](https://paper.people.com.cn/zgnyb/html/2020-09/28/content_2011731.htm): number of mines and capacity closed in Shanxi, 2016–2018
+- [Industry research report hosted by Eastmoney, June 2021 (in Chinese)](https://pdf.dfcfw.com/pdf/H3_AP202106071496498035_1.pdf): about 980 million t closed nationwide in 2016–2020

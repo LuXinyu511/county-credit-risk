@@ -1,14 +1,14 @@
-"""模块三：建模与评估。
+"""Module 3: modeling and evaluation.
 
-模型
-  M0 朴素基准：过去 5 年压力事件次数；单变量最强特征 rel_ss
-  M1 logit：中位数填补 + 缺失指示 + 1%/99% 缩尾 + 标准化 + L2 正则（C 在验证集上选）
-  M2 梯度提升树：sklearn HistGradientBoostingClassifier（与 LightGBM 同类算法，原生处理缺失值）
+Models
+  M0 naive baselines: number of stress events in the past 5 years; single feature rel_ss
+  M1 logit: median imputation + missing indicators + 1%/99% winsorizing + standardization + L2 penalty (C chosen on validation)
+  M2 gradient-boosted trees: sklearn HistGradientBoostingClassifier (same family as LightGBM, native missing-value handling)
 
-流程
-  1. 训练集（特征年 2008–2015）拟合，验证集（2016–2017）选超参数，指标为 PR-AUC
-  2. 用选定参数在 训练+验证 上重训，在测试集（2018–2022）上只评估一次
-输出 out/model_results.json、out/model_valid_grid.csv、out/test_predictions.csv、models/*.pkl
+Procedure
+  1. Fit on the training set (feature years 2008–2015) and choose hyperparameters on validation (2016–2017) by PR-AUC
+  2. Refit on training + validation with the chosen parameters and evaluate once on the test set (2018–2022)
+Writes out/model_results.json, out/model_valid_grid.csv, out/test_predictions.csv, models/*.pkl
 """
 import json, pickle, itertools, warnings, os
 warnings.filterwarnings("ignore")
@@ -27,14 +27,14 @@ F = pd.read_csv("out/features.csv")
 S = pd.read_csv("out/feature_screen.csv")
 FEATS = S.loc[S.keep, "feature"].tolist()
 Y = "y_next"
-F = F[F.y_next.notna()]  # 主目标：新发生的压力事件（今年已在压力中的县-年不参与）
+F = F[F.y_next.notna()]  # Main target: new stress events (county-years already under stress are excluded)
 tr, va, te = (F[F.split == s] for s in ["train", "valid", "test"])
 trva = F[F.split.isin(["train", "valid"])]
 
 
 R = {"features": FEATS, "n_features": len(FEATS)}
 
-# ---------- 1. 验证集选参 ----------
+# ---------- 1. Choose parameters on validation ----------
 grid = []
 for C in [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0]:
     m = logit(C).fit(tr[FEATS], tr[Y])
@@ -57,9 +57,9 @@ R["valid"] = {"logit": G[(G.model == "logit") & (G.C == best_C)].iloc[0][["auc",
 R["valid"]["naive_cnt5"] = metrics(va[Y], va.stress_cnt5.fillna(0) + 1e-6 * va.rel_ss.fillna(0))
 R["valid"]["naive_rel_ss"] = metrics(va[Y], va.rel_ss.fillna(va.rel_ss.median()))
 
-# ---------- 2. 训练+验证 重训，测试集评估一次 ----------
+# ---------- 2. Refit on training + validation, evaluate once on test ----------
 m_log = logit(best_C).fit(trva[FEATS], trva[Y])
-m_hgb = [hgb(best_p, sd).fit(trva[FEATS], trva[Y]) for sd in range(5)]  # 5 个种子取平均，降低随机性
+m_hgb = [hgb(best_p, sd).fit(trva[FEATS], trva[Y]) for sd in range(5)]  # Average over 5 seeds to reduce randomness
 p_log = m_log.predict_proba(te[FEATS])[:, 1]
 p_hgb = np.mean([m.predict_proba(te[FEATS])[:, 1] for m in m_hgb], axis=0)
 p_n1 = te.stress_cnt5.fillna(0).values + 1e-6 * te.rel_ss.fillna(0).values
@@ -70,7 +70,7 @@ R["test"]["hgb"]["brier"] = round(brier_score_loss(te[Y], p_hgb), 5)
 R["test"]["logit"]["brier"] = round(brier_score_loss(te[Y], p_log), 5)
 R["test"]["brier_base"] = round(brier_score_loss(te[Y], np.full(len(te), trva[Y].mean())), 5)
 
-# 自助法置信区间（按县整体重抽，保留县内相关）
+# Bootstrap confidence intervals (resample whole counties, preserving within-county correlation)
 rng = np.random.default_rng(0)
 codes = te.code.unique()
 te_idx = {c: np.where(te.code.values == c)[0] for c in codes}
@@ -84,14 +84,14 @@ for b in range(300):
     boot["d_pr"].append(mh["pr_auc"] - ml["pr_auc"])
 R["test_ci95"] = {k: [round(float(np.percentile(v, 2.5)), 4), round(float(np.percentile(v, 97.5)), 4)] for k, v in boot.items()}
 
-# 分年表现
+# Performance by year
 by = []
 for yr, d in te.assign(p_hgb=p_hgb, p_log=p_log).groupby("year"):
     by.append(dict(year=int(yr) + 1, **{f"hgb_{k}": v for k, v in metrics(d[Y], d.p_hgb).items() if k in ("auc", "pr_auc", "recall_top10", "base_rate")},
                    **{f"log_{k}": v for k, v in metrics(d[Y], d.p_log).items() if k in ("auc", "pr_auc", "recall_top10")}))
 R["test_by_label_year"] = by
 
-# 校准（按预测概率十分位）
+# Calibration (by decile of predicted probability)
 cal = te.assign(p=p_hgb).assign(dec=lambda d: pd.qcut(d.p.rank(method="first"), 10, labels=False))
 R["calibration_deciles"] = cal.groupby("dec").agg(pred=("p", "mean"), obs=(Y, "mean"), n=(Y, "size")).round(4).reset_index().to_dict("records")
 

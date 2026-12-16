@@ -1,11 +1,11 @@
-"""模块三：根据诊断结果生成带标记的县级面板（后续建模的输入）。
-输出 out/county_panel_flagged.csv
-  - 只保留项目会用的核心变量 + 县类型
-  - *_raw 保留原值；同名列为清洗后值：severity=error 的单元格置空
-  - rev_break：该省-年 GDP 中位增速 < -10%（统计修订/挤水分），或 2019 年（四经普）
-  - n_err / n_def / n_break / n_shift：该县-年各类问题个数
-  - shift_<var>：该县-年该变量出现持续性跳变（水平断层）
-  - 已应用 data/manual_corrections.csv 的人工修正（经官方统计公报核实）
+"""Module 1 output: build the flagged county panel from the diagnostics (input for later modeling).
+Writes out/county_panel_flagged.csv
+  - Keeps only the core variables used in the project, plus county type
+  - *_raw holds original values; columns with the same name hold cleaned values (cells with severity=error are blanked)
+  - rev_break: median GDP growth in the province-year < -10% (statistical revision / removal of inflated figures), or year 2019 (Fourth Economic Census)
+  - n_err / n_def / n_break / n_shift: number of issues of each type in the county-year
+  - shift_<var>: the variable has a persistent level shift in the county-year
+  - Manual corrections in data/manual_corrections.csv are applied (verified against official statistical bulletins)
 """
 import json
 from common import *
@@ -28,7 +28,7 @@ for v in keep:
 cnt = F.groupby(["code", "year", "severity"]).size().unstack(fill_value=0)
 for s, col in [("error", "n_err"), ("definition", "n_def"), ("break", "n_break"), ("shift", "n_shift")]:
     P[col] = P.set_index(["code", "year"]).index.map(cnt[s] if s in cnt else {}).fillna(0).astype(int)
-# 各变量是否在该县-年出现持续性跳变（供标签构造时排除受影响的窗口）
+# Whether each variable has a persistent level shift in the county-year (used to exclude affected windows when building labels)
 sh = F[F.check == "level_shift"][["code", "year", "var"]]
 for v in ["loan", "dep", "rev", "exp", "gdp"]:
     idx = sh[sh["var"] == v].set_index(["code", "year"]).index

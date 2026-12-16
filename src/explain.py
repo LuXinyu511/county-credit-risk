@@ -1,10 +1,10 @@
-"""模型解释与 2024 年风险名单。
-  1. 测试集置换重要性：按特征类别整组置换 + 单个特征置换，指标为 PR-AUC 下降
-  2. 部分依赖：重要性最高的 6 个特征
-  3. 用全部有标签数据（2008–2022 特征年）重训，给 2023 年特征打分 → 预测 2024 年压力事件
-  4. 风险最高的 30 个县：蒙特卡洛 Shapley 值（与 SHAP 的定义相同，用抽样近似），列出主要驱动因素
-输出 out/importance_group.csv、out/importance_feature.csv、out/pdp.json、out/risk_2024.csv、out/risk_2024_top30_drivers.csv、
-     out/risk_2024_by_prov.csv、models/model_all.pkl
+"""Model interpretation and the 2024 risk list.
+  1. Permutation importance on the test set: whole feature groups and single features, measured by the drop in PR-AUC
+  2. Partial dependence: the 6 most important features
+  3. Retrain on all labelled data (feature years 2008–2022) and score 2023 features -> predicted stress events in 2024
+  4. The 30 riskiest counties: Monte Carlo Shapley values (same definition as SHAP, approximated by sampling), listing the main drivers
+Writes out/importance_group.csv, out/importance_feature.csv, out/pdp.json, out/risk_2024.csv, out/risk_2024_top30_drivers.csv,
+     out/risk_2024_by_prov.csv, models/model_all.pkl
 """
 import json, pickle, warnings
 warnings.filterwarnings("ignore")
@@ -28,13 +28,13 @@ def pred(X):
     return np.mean([m.predict_proba(X[FEATS])[:, 1] for m in models], axis=0)
 
 base = average_precision_score(y, pred(te))
-# ---------- 1. 置换重要性 ----------
+# ---------- 1. Permutation importance ----------
 def perm_drop(cols, reps=8):
     drops = []
     for _ in range(reps):
         X = te.copy()
         idx = rng.permutation(len(X))
-        X[cols] = X[cols].values[idx]  # 整组一起置换，保留组内相关
+        X[cols] = X[cols].values[idx]  # Permute the whole group together, preserving correlation within the group
         drops.append(base - average_precision_score(y, pred(X)))
     return float(np.mean(drops)), float(np.std(drops))
 grp = []
@@ -52,7 +52,7 @@ I = pd.DataFrame(ind).sort_values("pr_auc_drop", ascending=False)
 I.to_csv("out/importance_feature.csv", index=False, encoding="utf-8-sig")
 print("base PR-AUC", round(base, 4)); print(G.to_string()); print(I.head(12).to_string())
 
-# ---------- 2. 部分依赖（训练+验证数据上，单个种子的模型） ----------
+# ---------- 2. Partial dependence (training + validation data, averaged over the seed models) ----------
 trva = F[F.split.isin(["train", "valid"])]
 top6 = I.feature.head(6).tolist()
 pdp = {}
@@ -66,7 +66,7 @@ for f in top6:
               "q": [float(v) for v in trva[f].quantile([0.1, 0.5, 0.9])]}
 json.dump(pdp, open("out/pdp.json", "w"), ensure_ascii=False)
 
-# ---------- 3. 全部数据重训，2024 年打分 ----------
+# ---------- 3. Retrain on all data and score 2024 ----------
 alld = F[F.y_next.notna()]
 m_all = [hgb(P_BEST, sd).fit(alld[FEATS], alld.y_next) for sd in range(5)]
 pickle.dump({"hgb": m_all, "features": FEATS, "params": P_BEST}, open("models/model_all.pkl", "wb"))
@@ -83,7 +83,7 @@ SC.groupby("prov").agg(counties=("code", "size"), mean_p=("p_2024", "mean"),
                        top10pct=("pct", lambda s: (s >= 0.9).sum())).sort_values("mean_p", ascending=False).round(4).to_csv(
     "out/risk_2024_by_prov.csv", encoding="utf-8-sig")
 
-# ---------- 4. Shapley（蒙特卡洛排列抽样） ----------
+# ---------- 4. Shapley values (Monte Carlo permutation sampling) ----------
 bg = alld[FEATS].sample(300, random_state=1).reset_index(drop=True)
 def shapley(x, n_perm=150):
     p = len(FEATS)

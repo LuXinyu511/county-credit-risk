@@ -1,12 +1,12 @@
-"""第 0 步：读取 data/raw/ 下的原始 Excel，存为 data/*.pkl 中间文件（县域库约 80MB，需几分钟）。
+"""Step 0: read the raw Excel files in data/raw/ and save them as data/*.pkl (the county database is about 80 MB and takes a few minutes).
 
-需要的原始文件（放进 data/raw/，文件名按下表重命名）：
-  county_db_v202603.xlsx       中国县域数据库 v202603 修复版（2000–2024，马克数据网）
-  fyp_exit.xlsx                FYP：县级关停记录（capacity = 矿井数，close_num = 退出产能 万吨/年，两列名标反）
-  coal_capacity_adjusted.xlsx  FYP：县级基期煤矿产能 + 公告调整明细
-  fyp_env_panel.xlsx           FYP：环境面板（PM2.5、风速、降水、SO2）
-  fyp_econ_panel.xlsx          FYP：经济面板
-  env_raw.xlsx                 环境变量原始数据（SO2 原始 / 线性填补、PM2.5、风速、降水）
+Raw files needed (put them in data/raw/ and rename them as below):
+  county_db_v202603.xlsx       China county database v202603, repaired version (2000–2024, 马克数据网)
+  fyp_exit.xlsx                Thesis (FYP): county closure records (capacity = number of mines, close_num = closed capacity in 10,000 t/yr; the two column names are swapped)
+  coal_capacity_adjusted.xlsx  Thesis (FYP): county baseline coal-mine capacity + details of notice-based adjustments
+  fyp_env_panel.xlsx           Thesis (FYP): environmental panel (PM2.5, wind speed, precipitation, SO2)
+  fyp_econ_panel.xlsx          Thesis (FYP): economic panel
+  env_raw.xlsx                 Raw environmental variables (SO2 raw / linearly filled, PM2.5, wind speed, precipitation)
 """
 import os
 import pandas as pd

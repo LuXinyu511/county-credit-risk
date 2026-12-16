@@ -1,5 +1,5 @@
-"""模块二：FYP 煤炭去产能数据与环境/经济面板的质量诊断。
-输出 out/summary_fyp.json、out/flags_fyp.csv、out/fig5_close_num_tiers.png、out/fig6_exit_vs_base.png
+"""Module 1 (continued): quality diagnostics for the thesis (FYP) coal-capacity data and the environmental/economic panels.
+Writes out/summary_fyp.json, out/flags_fyp.csv, out/fig5_close_num_tiers.png, out/fig6_exit_vs_base.png
 """
 import json
 from common import *
@@ -16,7 +16,7 @@ so2_f = pd.read_pickle("data/raw_SO2线性填补_下载.pkl")
 raw = load_county("raw")
 lin = load_county("lin")
 
-# ---------- 1. 关停数据：两列含义 ----------
+# ---------- 1. Closure data: meaning of the two columns ----------
 TIERS = {3, 6, 9, 15, 21, 30, 45, 60, 90, 120, 150, 180, 240, 300}
 S["exit_rows"] = len(ex)
 S["exit_counties"] = int(ex.county_code.nunique())
@@ -27,11 +27,11 @@ S["capacity_col_int_le5_share"] = round(float((ex.capacity <= 5).mean()), 3)
 S["totals"] = {"sum_capacity_col": int(ex.capacity.sum()), "sum_close_num_col": int(ex.close_num.sum())}
 g = ex.groupby("county_code").agg(n_mines=("capacity", "sum"), exit_cap=("close_num", "sum"))
 S["implied_cap_per_mine_median_wt"] = round(float((g.exit_cap / g.n_mines).median()), 1)
-# 山西 2016–2018 对照：官方（不含央企）关闭 88 座、退出 8841 万吨
+# Cross-check for Shanxi 2016–2018: official figures (excluding centrally owned firms) are 88 mines closed and 88.41 million t removed
 sx = ex[(ex.province == "shanxi") & ex.year.between(2016, 2018)]
 S["shanxi_2016_18"] = {"capacity_col": int(sx.capacity.sum()), "close_num_col": int(sx.close_num.sum()),
                        "official_mines": 88, "official_capacity_wt": 8841}
-# FYP 面板里的 exit_capacity 来自哪一列
+# Which column exit_capacity in the thesis panel comes from
 e = env[env.exit_capacity > 0][["county_code", "year", "exit_capacity"]].merge(
     ex.groupby(["county_code", "year"]).capacity.sum().reset_index(), on=["county_code", "year"])
 S["env_exit_capacity_equals_capacity_col"] = round(float((e.exit_capacity == e.capacity).mean()), 3)
@@ -39,7 +39,7 @@ S["exit_after_2020_rows"] = int((ex.year > 2020).sum())
 S["exit_codes_not_in_env"] = sorted(set(ex.county_code) - set(env.county_code))
 S["exit_codes_not_in_db"] = len(set(ex.county_code) - set(raw.code))
 
-# ---------- 2. 基期产能表 ----------
+# ---------- 2. Baseline capacity table ----------
 base = cap.drop_duplicates("county_code").set_index("county_code").capacity
 S["base_rows"], S["base_dup_codes"] = len(cap), int(cap.county_code.duplicated().sum())
 S["base_total_wt"] = int(cap.capacity.sum())
@@ -58,7 +58,7 @@ S["exit_base_ratio_n"] = int(r.notna().sum())
 S["exit_base_ratio_median_if_swapped"] = round(float(r.median()), 2)
 g.assign(ratio=r).to_csv("out/exit_vs_base_by_county.csv", encoding="utf-8-sig")
 
-# 面板中 base_capacity_2014 是否随年份缺失
+# Whether base_capacity_2014 in the panel is missing in some years
 b = env.pivot_table(index="county_code", columns="year", values="base_capacity_2014", aggfunc="first")
 only14 = b[2014].notna() & b[2015].isna()
 S["base_only_in_2014_counties"] = int(only14.sum())
@@ -70,7 +70,7 @@ d = env.dropna(subset=["first_exit_year"])
 S["did_definition_mismatch"] = int(((d.year >= d.first_exit_year).astype(int) != d.did).sum())
 S["cohorts"] = env.groupby("first_exit_year").county_code.nunique().to_dict()
 
-# ---------- 3. 环境面板 ----------
+# ---------- 3. Environmental panel ----------
 c = "工业废气中二氧化硫排放量(吨)"
 S["so2_provinces"] = so2_o["所属省份"].nunique()
 S["so2_counties"] = int(so2_o["行政区划代码"].nunique())
@@ -86,7 +86,7 @@ S["env_cov_by_year"] = env.groupby("year")[["pm25_mean", "wind", "rain", "so2_to
 S["rain_range"] = [float(env.rain.min()), float(env.rain.max())]
 S["env_codes_not_in_db"] = len(set(env.county_code) - set(raw.code))
 
-# ---------- 4. 经济面板 vs 县域库 ----------
+# ---------- 4. Economic panel vs county database ----------
 m = econ.merge(raw[["code", "year", "gdp", "rev"]], left_on=["county_code", "year"], right_on=["code", "year"],
                how="left", suffixes=("", "_db"))
 m2 = econ.merge(lin[["code", "year", "gdp"]], left_on=["county_code", "year"], right_on=["code", "year"],
@@ -97,7 +97,7 @@ S["econ_gdp_present_raw_missing_match_lin"] = int(((m.gdp.notna() & m.gdp_db.isn
 S["econ_cov_by_year"] = econ.groupby("year")[["pgdp", "urban_inc", "rural_inc", "total_pop"]].apply(lambda z: z.notna().mean()).round(3).to_dict()
 json.dump(S, open("out/summary_fyp.json", "w"), ensure_ascii=False, indent=1, default=str)
 
-# ---------- 图 ----------
+# ---------- Figures ----------
 vc = ex.close_num.value_counts()
 top = vc[vc.index <= 150].sort_index()
 fig, ax = plt.subplots(figsize=(9, 3.4))

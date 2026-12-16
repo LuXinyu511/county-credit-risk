@@ -1,124 +1,124 @@
-# 风险标签设计
+# Label Design
 
-[数据质量诊断](data_quality.md) · [风险标签设计](label_design.md) · [特征工程](features.md) · [建模与评估](modeling.md)
+[Data quality](data_quality.md) · [Label design](label_design.md) · [Features](features.md) · [Modeling and evaluation](modeling.md) · [中文](zh/label_design.md)
 
 > [!NOTE]
-> **结论**
-> 一个县某年的财政自给率或贷款余额，**跌到自己过去 3 年的正常水平以下**，跌幅超出同省、同规模县的正常波动，且下一年仍未恢复，就记为一次"财政 / 信贷压力事件"。模型的预测目标是**下一年新发生的压力事件**。
-> - **正例率：** 2003–2023 年有 7.8% 的县-年处于压力事件中（1,851 个县，3,027 个正例）；建模窗口中，新发生事件的比例为 5.2%。
-> - **有效：** 被标记的县，之后 3 年 GDP 增速比同省其他县低 4.3 个百分点（p < 10⁻²²），贷款增速低 5.3 个百分点。
-> - **稳定：** 跨年波动系数 0.13，是所有候选方案中最低的。
-> - **没有偏差：** 财政好与差、规模大与小的县，被标记的概率基本相同。
+> **Summary**
+> A county-year is marked as a "fiscal / credit stress event" if the county's fiscal self-sufficiency or loan balance **falls below its own normal level of the past three years**, by more than the usual variation among similar-size counties in the same province, and has not recovered a year later. The model predicts **stress events that are new in the following year**.
+> - **Positive rate:** 7.8% of county-years in 2003–2023 are under stress (1,851 counties, 3,027 positives). In the modeling window, 5.2% are new events.
+> - **Valid:** over the next 3 years, GDP growth in flagged counties is 4.3 percentage points lower than in other counties of the same province (p < 10⁻²²), and loan growth is 5.3 points lower.
+> - **Stable:** the coefficient of variation across years is 0.13, the lowest of all candidate definitions.
+> - **Balanced:** counties with strong or weak finances, and large or small counties, are flagged at broadly similar rates.
 >
-> 这一版是经过三轮修正后的结果，过程见第 3 节。
+> This version is the result of three rounds of revision, described in Section 3.
 
-## 1. 标签定义
+## 1. Label definition
 
-| 分量 | 指标 | 触发条件 |
+| Component | Measure | Trigger |
 | --- | --- | --- |
-| F 财政 | ln(当年自给率) − ln(过去 3 年自给率中位数) | 比本省当年中位数低 ≥ 2 个稳健标准差，标准差按"同年、上年财政支出相近"的县计算 |
-| L 信贷 | ln(当年贷款余额) − ln(过去 3 年贷款余额中位数) | 比本省当年中位数低 ≥ 2 个稳健标准差，标准差按"同年、上年贷款规模相近"的县计算 |
+| F, fiscal | ln(self-sufficiency this year) − ln(median self-sufficiency of the past 3 years) | At least 2 robust standard deviations below the provincial median for the year, with the standard deviation computed among counties with similar fiscal expenditure in the previous year |
+| L, credit | ln(loan balance this year) − ln(median loan balance of the past 3 years) | At least 2 robust standard deviations below the provincial median for the year, with the standard deviation computed among counties with similar loan balances in the previous year |
 
-- 自给率 = 一般预算收入 ÷ 一般预算支出；"规模相近"指同一个全国五分位档；稳健标准差 = 中位数绝对偏差 × 1.4826。
-- **持续性：** 下一年相对同一基准，标准化后仍 ≤ −1，即没有恢复到正常水平。
-- **数据干净：** 当年和前一年都没有数据质量诊断标出的 error 级问题；t−3 到 t+1 年间，相关变量（F：财政收入和支出；L：贷款）没有出现"持续性跳变"（见第 3 节第三轮）。
-- **预测目标 `y_next`：** 用 t 年的特征，预测 t+1 年是否**新发生**压力事件。t 年已经处于压力中的县-年不参与，就像违约模型只针对还在正常还款的贷款。
+- Self-sufficiency = general budget revenue ÷ general budget expenditure. "Similar" means the same national quintile. Robust standard deviation = median absolute deviation × 1.4826.
+- **Persistence:** a year later, the standardized value relative to the same base is still ≤ −1, meaning it has not returned to normal.
+- **Clean data:** neither the current nor the previous year has an error-level issue in the data-quality checks, and the relevant variables (F: fiscal revenue and expenditure; L: loans) show no persistent level shift between t−3 and t+1 (see round three in Section 3).
+- **Target `y_next`:** features from year t predict whether a **new** stress event occurs in year t+1. County-years already under stress in year t are excluded, just as a default model covers only loans that are still performing.
 
 > [!NOTE]
-> **一句话解释（面试用）**
-> "县的自有财力或银行信贷，跌到了它自己近几年的正常水平以下，而且跌幅超出同省、同规模县的正常波动。"
+> **In one sentence**
+> "The county's own fiscal capacity or bank credit has fallen below its normal level of recent years, by more than the usual variation among similar-size counties in the same province."
 
-## 2. 为什么要相对本省
+## 2. Why measure relative to the province
 
-如果用"自给率下降 5 个百分点或贷款负增长"这种绝对阈值，2004 年会有 52% 的县被标为压力事件，2008 年有 42%。这些主要来自全国性的制度变化，比如 2004–2005 年的农信社改革。和本省当年的中位数比，就能剔除这类影响。
+With an absolute threshold, such as "self-sufficiency down 5 points or negative loan growth", 52% of counties would be flagged in 2004 and 42% in 2008. Most of these reflect nationwide institutional changes such as the rural credit cooperative reform of 2004–2005. Comparing with the provincial median of the same year removes such effects.
 
 ![fig7_label_abs_vs_rel.png](../reports/figures/fig7_label_abs_vs_rel.png)
 
-## 3. 三轮修正：从 v1 到最终版
+## 3. Three rounds of revision: from v1 to the final version
 
-### 第一轮：v1 偏向财政好的县和小县
-最初的方案 A（v1）用固定阈值：自给率相对本省多降 8 个百分点，或贷款增速相对本省低 20 个百分点。做特征筛选时发现，**自给率越高的县，下一年越容易被标记**，这和常识相反。
+### Round 1: v1 over-flagged fiscally strong and small counties
+The original option A (v1) used fixed thresholds: self-sufficiency falling 8 points more than the province, or loan growth 20 points below the province. Feature screening showed that **counties with higher self-sufficiency were more likely to be flagged the following year**, which is the opposite of what one would expect.
 
-- **财政分量：** 自给率 60% 的县降 8 个百分点很容易，自给率 8% 的县根本没有 8 个百分点可降。
-- **信贷分量：** 小县贷款基数小，增速天然波动大，更容易被标记。
+- **Fiscal component:** a county at 60% self-sufficiency can easily fall 8 points, while a county at 8% has barely 8 points to lose.
+- **Credit component:** small counties have a small loan base, so their growth is naturally more volatile and more likely to be flagged.
 
-修正办法：取对数变化，再除以同规模县的稳健标准差。
+Fix: use log changes divided by the robust standard deviation of similar-size counties.
 
-### 第二轮：排除"一次性冲高后回落"
-第一轮修正后，风险名单靠前的县大多是"上一年财政突然变好"。原因是：如果一个县某年有一笔一次性收入，自给率冲高，第二年回落到正常水平，"和上一年比"就会显示为大幅下降，持续性检验也拦不住。当时财政分量的事件中，25% 的前一年刚出现过异常冲高，而全样本中只有 7%。
+### Round 2: excluding one-off spikes followed by a return to normal
+After round 1, most counties at the top of the risk list had "suddenly improved finances the year before". A county that receives one-off revenue sees self-sufficiency spike, and when it returns to normal the next year, a year-on-year comparison shows a large fall that the persistence test does not catch. At that point 25% of fiscal events followed an abnormal spike in the previous year, against 7% in the full sample.
 
-修正办法：比较基准从"上一年"改为"过去 3 年的中位数"，中位数不受某一年冲高的影响。修正后，前一年异常冲高的比例降到 4.4%，低于全样本。
+Fix: change the base from "the previous year" to "the median of the past 3 years", which a single spike does not move. The share of events following an abnormal spike then fell to 4.4%, below the full-sample rate.
 
-### 第三轮：排除数据断层
-核对 2024 年风险第 1 名富锦市时发现，县域库中它 2020–2021 年的贷款被录成了真实值的十几倍，而且一直停在高位。这种"跳上去不回来"的错误，数据质量诊断中的单年尖峰检查抓不到。
+### Round 3: excluding data breaks
+While checking Fujin, the top county for 2024 risk, I found that the county database recorded its 2020–2021 loans far above the official figures, up to more than ten times the true value, and that they stayed at that high level. The single-year spike check does not catch errors that jump and stay.
 
-修正办法：按官方统计公报修正富锦市的值；在数据质量诊断中新增"持续性跳变"检查（跳升或跳降 3 倍以上，且下一年仍维持）；如果某个分量的计算窗口（t−3 到 t+1 年）内出现了跳变，这个分量就不判定。这一步排除了 131 个财政分量事件和 72 个信贷分量事件，正例从 3,178 个降到 3,027 个。
+Fix: correct Fujin's values from official bulletins; add a "persistent level shift" check (a jump or drop of 3 times or more that is maintained the following year); and leave a component undetermined if a shift falls inside its window (t−3 to t+1). This removed 131 fiscal events and 72 credit events, and positives fell from 3,178 to 3,027.
 
-### 修正效果
-按**事件前一年**的水平分五档，看各档的压力事件率：
+### Effect of the revisions
+Stress rates by quintile, with quintiles based on the year **before** the event:
 
-| 分档依据 | v1 | 最终版 |
+| Grouped by | v1 | Final version |
 | --- | --- | --- |
-| 上年财政自给率，低 → 高 | 5.3% · 4.6% · 5.7% · 7.9% · 15.2% | 9.3% · 8.7% · 7.3% · 6.9% · 6.9% |
-| 上年贷款规模，小 → 大 | 8.1% · 6.7% · 7.0% · 7.4% · 9.6% | 8.0% · 7.3% · 7.7% · 8.4% · 7.5% |
-| 当年自给率 → 下一年新发事件（2008–2015） | 5.4% · 4.3% · 4.8% · 8.0% · 14.3% | 3.9% · 4.1% · 4.4% · 5.7% · 5.1% |
+| Previous-year self-sufficiency, low → high | 5.3% · 4.6% · 5.7% · 7.9% · 15.2% | 9.3% · 8.7% · 7.3% · 6.9% · 6.9% |
+| Previous-year loan balance, small → large | 8.1% · 6.7% · 7.0% · 7.4% · 9.6% | 8.0% · 7.3% · 7.7% · 8.4% · 7.5% |
+| Current self-sufficiency → new events next year (2008–2015) | 5.4% · 4.3% · 4.8% · 8.0% · 14.3% | 3.9% · 4.1% · 4.4% · 5.7% · 5.1% |
 
-最终版对财政差的县略有倾斜（9.3% 对 6.9%），这符合直觉：财力弱的县确实更容易承压。
+The final version leans slightly toward fiscally weak counties (9.3% against 6.9%). This is reasonable, since counties with weak finances are more exposed to stress.
 
 > [!WARNING]
-> **两个容易犯的错误（好的面试素材）**
-> 1. **按事件当年的水平检查平衡性会产生假象。** 县在事件当年已经掉下去了，会被分进更低的档，看起来很平衡。必须按事件发生**之前**的水平分档。
-> 2. **"更容易预测"不等于"更好的标签"。** 用 v1 训练的模型，测试集 AUC 高达 0.81，比最终版的 0.76 高得多。但这是因为 v1 的偏差让模型只看自给率高不高就能猜中，见 [建模与评估](modeling.md)。
+> **Two easy mistakes**
+> 1. **Checking balance on levels in the event year is misleading.** By then the county has already fallen and lands in a lower band, so the label looks balanced. Bands must be based on the level **before** the event.
+> 2. **"Easier to predict" does not mean "a better label".** A model trained on v1 reaches a test AUC of 0.81, well above the 0.76 of the final version, but only because v1's bias lets the model guess from the level of self-sufficiency alone. See [Modeling and evaluation](modeling.md).
 
-## 4. 标签是否有效
+## 4. Is the label valid?
 
-**压力事件之后，县的经济确实变差了。** 比较之后 3 年的累计增速，均与同省其他县相比，并按 1% / 99% 分位缩尾：
+**County economies do weaken after a stress event.** The table compares cumulative growth over the next 3 years with other counties in the same province, winsorized at 1% and 99%:
 
-| 未来 3 年相对增速 | 差异（最终版） | p 值 | v1 的差异 |
+| Relative growth over next 3 years | Difference (final version) | p-value | Difference (v1) |
 | --- | --- | --- | --- |
-| 名义 GDP | −4.3pp | 2×10⁻²³ | −2.7pp |
-| 贷款余额 | −5.3pp | 2×10⁻⁸ | −0.7pp（不显著） |
-| 规上企业数 | −0.9pp | 0.30，不显著 | −2.4pp |
+| Nominal GDP | −4.3 pp | 2×10⁻²³ | −2.7 pp |
+| Loan balance | −5.3 pp | 2×10⁻⁸ | −0.7 pp (not significant) |
+| Number of large industrial firms | −0.9 pp | 0.30, not significant | −2.4 pp |
 
-GDP 不在标签定义里，所以这不是循环论证。
+GDP is not part of the label definition, so this is not circular.
 
-**压力会延续。** 本年处于压力中的县，下一年仍处于压力中的概率是 38%，其他县为 5.2%。真正的财政恶化通常会持续一两年。也正因为如此，模型只预测**新发生**的事件，否则靠"已经在压力里"就能猜对很多，会高估预警能力。
+**Stress persists.** A county under stress this year has a 38% chance of being under stress next year, against 5.2% for other counties. Real fiscal deterioration usually lasts a year or two. For this reason the model predicts only **new** events; otherwise it could guess many cases from "already under stress", which would overstate its early-warning ability.
 
-**煤炭县：2014 年以后由低转高。** 2008–2013 年，关停县的压力事件率（5.1%）反而低于无煤矿县（7.4%）。从 2014 年煤价下跌开始，关停县平均为 10.3%，比无煤矿县（8.3%）高约 24%；2015 年达到 14.1%，2023 年煤价回落时又升到 12.5%。
+**Coal counties moved from below to above the rest after 2014.** In 2008–2013 the stress rate in closure counties (5.1%) was below that in counties without mines (7.4%). From the start of the coal-price fall in 2014, closure counties averaged 10.3%, about 24% higher than counties without mines (8.3%). The rate reached 14.1% in 2015 and rose again to 12.5% when coal prices fell back in 2023.
 
 ![fig8_label_coal.png](../reports/figures/fig8_label_coal.png)
 
-**按省：** 内蒙古 13.6%、青海 13.0%、黑龙江 12.7%、海南 12.0%、吉林 11.7% 最高；浙江 1.9%、江苏 3.3%、江西 3.8% 最低。
+**By province:** rates are highest in Inner Mongolia (13.6%), Qinghai (13.0%), Heilongjiang (12.7%), Hainan (12.0%) and Jilin (11.7%), and lowest in Zhejiang (1.9%), Jiangsu (3.3%) and Jiangxi (3.8%).
 
 ![fig9_label_prov.png](../reports/figures/fig9_label_prov.png)
 
-## 5. 方案对比（稳健性检验用）
+## 5. Alternative definitions (for robustness checks)
 
-| 方案 | 定义 | 正例率 | 跨年波动 | 未来 3 年 GDP 差异 |
+| Option | Definition | Positive rate | Variation across years | 3-year GDP difference |
 | --- | --- | --- | --- | --- |
-| **最终版** | 相对自身 3 年基准，同规模标准化 z ≤ −2，排除数据断层 | 7.8% | 0.13 | −4.3pp |
-| v1（原方案 A） | 相对上年，−8pp / −20pp | 7.8% | 0.30 | −2.7pp |
-| 方案 B | v1 + 财政收入（−25pp） | 10.8% | 0.23 | −3.5pp |
-| v1 宽松 | −6pp / −15pp | 12.6% | 0.26 | −3.4pp |
-| v1 严格 | −10pp / −25pp | 5.0% | 0.32 | −2.4pp |
+| **Final version** | Relative to own 3-year base, size-standardized z ≤ −2, data breaks excluded | 7.8% | 0.13 | −4.3 pp |
+| v1 (original option A) | Relative to previous year, −8 pp / −20 pp | 7.8% | 0.30 | −2.7 pp |
+| Option B | v1 + fiscal revenue (−25 pp) | 10.8% | 0.23 | −3.5 pp |
+| v1 loose | −6 pp / −15 pp | 12.6% | 0.26 | −3.4 pp |
+| v1 strict | −10 pp / −25 pp | 5.0% | 0.32 | −2.4 pp |
 
-最终版和 v1 标出的县-年重合度不高（交集只占并集的 22%），说明修正改变了"谁被标记"，不只是微调。
+The final version and v1 overlap little: the intersection is only 22% of the union. The revisions changed which counties are flagged; they were not just fine-tuning.
 
-## 6. 建模窗口
+## 6. Modeling window
 
-| 集合 | 特征年 | 行数（新发口径） | 正例率 |
+| Set | Feature years | Rows (new-stress basis) | Positive rate |
 | --- | --- | --- | --- |
-| 训练 | 2008–2015 | 12,832 | 4.7% |
-| 验证（调参） | 2016–2017 | 3,174 | 6.4% |
-| 测试（只用一次） | 2018–2022 | 8,014 | 5.5% |
+| Training | 2008–2015 | 12,832 | 4.7% |
+| Validation (tuning) | 2016–2017 | 3,174 | 6.4% |
+| Test (used once) | 2018–2022 | 8,014 | 5.5% |
 
-另有 2,452 个县-年当年已处于压力中，不参与主模型，只在"含延续"口径的对照实验中使用。
+Another 2,452 county-years were already under stress and are excluded from the main model. They are used only in the comparison that includes continuing stress.
 
-## 7. 局限
-- 这是"财政与信贷压力"的代理标签，不是真实的违约事件，拿到城投债数据后应该用它来检验。
-- 贷款余额是全县所有金融机构的口径，并不只是政府相关贷款。
-- 2024 年没有标签，因为持续性检验需要下一年的数据。
+## 7. Limitations
+- This is a proxy for fiscal and credit stress, not an actual default event. It should be tested against LGFV bond data once available.
+- The loan balance covers all financial institutions in the county, not only government-related loans.
+- There are no labels for 2024 because the persistence test needs the following year's data.
 
-## 文件
-- 代码：`src/labels.py`、`src/label_sensitivity.py`、`src/label_figs.py`
-- 数据：`out/county_labels.csv`（`stress` 为最终版；`stress_v1`、`stress_b`、`stress_c` 为对照方案；`y_next` 为新发口径的预测目标，`y_next_any` 为含延续口径）、`label_eval.json`、`label_sensitivity.csv`
+## Files
+- Code: `src/labels.py`, `src/label_sensitivity.py`, `src/label_figs.py`
+- Data: `out/county_labels.csv` (`stress` is the final version; `stress_v1`, `stress_b` and `stress_c` are alternatives; `y_next` is the new-stress target and `y_next_any` includes continuing stress), `label_eval.json`, `label_sensitivity.csv`

@@ -1,52 +1,51 @@
-# 建模与评估
+# Modeling and Evaluation
 
-[数据质量诊断](data_quality.md) · [风险标签设计](label_design.md) · [特征工程](features.md) · [建模与评估](modeling.md)
+[Data quality](data_quality.md) · [Label design](label_design.md) · [Features](features.md) · [Modeling and evaluation](modeling.md) · [中文](zh/modeling.md)
 
 > [!NOTE]
-> **结论**
-> 梯度提升树在测试集（用 2018–2022 年的数据预测 2019–2023 年）上的 AUC 为 **0.766**（95% 置信区间 0.743–0.787）。只看风险最高的 10% 县-年，就能抓到 **35%** 的新发压力事件，是随机挑选的 3.5 倍。
-> - **比 logit 显著更好：** logit 的 AUC 为 0.708，前 10% 只抓到 29%；两者 PR-AUC 差值的置信区间为 [0.001, 0.049]，不含 0。说明非线性关系和交互效应确实有用。
-> - **预测力来自财政和信贷：** 这两类特征贡献了约 78% 的预测力，最强的单一信号是"当年贷款增速明显低于本省"。
-> - **煤炭特征没有额外贡献：** 煤价对煤炭县的冲击，已经体现在它们的财政和信贷指标里。
-> - **2024 年风险名单：** 预测风险最高的是黑龙江富锦市、内蒙古阿拉善左旗、河北永清县；按省看，东北、内蒙古、广西、西藏和海南风险最高。
+> **Summary**
+> On the test set (2018–2022 data predicting 2019–2023), gradient-boosted trees reach an AUC of **0.766** (95% CI 0.743–0.787). Looking only at the riskiest 10% of county-years captures **35%** of new stress events, 3.5 times what random selection would.
+> - **Better than logit:** logit has an AUC of 0.708 and captures 29% in the top 10%. The confidence interval for the difference in PR-AUC is [0.001, 0.049], which excludes 0, so non-linearity and interactions do help.
+> - **Predictive power comes from public finance and credit:** these two groups carry about 78% of it. The strongest single signal is loan growth well below the province.
+> - **Coal features add nothing extra:** the effect of coal prices on coal counties already shows up in their fiscal and credit indicators.
+> - **2024 risk list:** predicted risk is highest in Fujin (Heilongjiang), Alxa Left Banner (Inner Mongolia) and Yongqing (Hebei). By province it is highest in Heilongjiang, Jilin, Inner Mongolia, Guangxi, Tibet and Hainan.
+> - **External check:** scored on 2022 data, 9 of the 12 highest-risk provinces were later named priority debt-resolution provinces in Document No. 35 (4.7 expected by chance); see Section 7.
+> - **LightGBM + SHAP cross-check:** LightGBM reaches a test AUC of 0.772 and captures 36% in the top 10%, not significantly different from the scikit-learn model. The two 2024 top-30 lists share 27 counties, and SHAP gives the same main drivers; see Section 6.
 >
-> - **外部检验：** 按 2022 年数据打分，风险最高的 12 个省份中有 9 个后来被 35 号文列为重点化债省份（随机期望 4.7 个），见第 7 节。
-> - **LightGBM + SHAP 复核：** LightGBM 测试集 AUC 0.772，前 10% 捕获率 36%，与 scikit-learn 模型无显著差异；2024 年前 30 名有 27 个重合，SHAP 给出的主要因素也一致，见第 6 节。
->
-> 本版是修正富锦市数据、排除"持续性跳变"之后的全流程重跑结果，与修正前相比，测试集 AUC 从 0.765 变为 0.766，2024 年前 30 名有 24 个相同。
+> These results come from a full rerun after correcting Fujin's data and excluding persistent level shifts. Compared with the previous version, test AUC moved from 0.765 to 0.766, and 24 of the 2024 top 30 are the same.
 
-## 1. 模型与流程
+## 1. Models and procedure
 
-| 模型 | 说明 |
+| Model | Description |
 | --- | --- |
-| 朴素基准 | ① 过去 5 年压力事件次数；② 单变量最强的财政自给率（相对本省） |
-| logit | 1%/99% 缩尾 → 中位数填补 + 缺失指示 → 标准化 → L2 正则（验证集选 C = 0.3） |
-| 梯度提升树 | scikit-learn `HistGradientBoostingClassifier`，与 LightGBM 同类算法，原生处理缺失值；验证集上从 48 组参数中选定：学习率 0.08、每棵树 31 个叶子、叶子最少 50 个样本、L2 正则 3.0、每次分裂随机用 50% 的特征；5 个随机种子取平均 |
+| Naive baselines | (1) number of stress events in the past 5 years; (2) a single strong variable, fiscal self-sufficiency relative to the province |
+| Logit | 1% / 99% winsorizing → median imputation + missing indicators → standardization → L2 penalty (C = 0.3 chosen on validation) |
+| Gradient-boosted trees | scikit-learn `HistGradientBoostingClassifier`, the same family of algorithm as LightGBM, with native handling of missing values. Chosen from 48 parameter sets on validation: learning rate 0.08, 31 leaves per tree, at least 50 samples per leaf, L2 penalty 3.0, a random 50% of features per split; average of 5 random seeds |
 
-1. 训练集（特征年 2008–2015）拟合，验证集（2016–2017）选参数，指标为 PR-AUC。
-2. 用选定参数在训练 + 验证集上重训，**测试集（2018–2022）只评估一次**。
-3. 置信区间用按县整体重抽的自助法（300 次），保留同一个县不同年份之间的相关性。
+1. Fit on the training set (feature years 2008–2015) and choose parameters on the validation set (2016–2017) by PR-AUC.
+2. Refit on training + validation with the chosen parameters and **evaluate once on the test set (2018–2022)**.
+3. Confidence intervals come from a bootstrap that resamples whole counties (300 draws), preserving correlation across years within a county.
 
 > [!NOTE]
-> **两套实现**
-> 主分析用 scikit-learn，并用 LightGBM 4.7 + SHAP 按相同数据和流程复核（`src/model_lgbm.py`），见第 6 节。
+> **Two implementations**
+> The main analysis uses scikit-learn. LightGBM 4.7 + SHAP repeats it with the same data and procedure (`src/model_lgbm.py`); see Section 6.
 
-## 2. 测试集表现
+## 2. Test-set performance
 
-| 模型 | AUC | PR-AUC | 前 10% 捕获率 | 提升倍数 | Brier 分数 |
+| Model | AUC | PR-AUC | Captured in top 10% | Lift | Brier score |
 | --- | --- | --- | --- | --- | --- |
-| **梯度提升树** | **0.766** | **0.168** | **34.5%** | **3.46** | 0.0488 |
-| logit | 0.708 | 0.143 | 28.8% | 2.88 | 0.0496 |
-| 基准：财政自给率相对本省 | 0.592 | 0.078 | 15.3% | 1.53 | — |
-| 基准：过去 5 年压力次数 | 0.562 | 0.063 | 9.4% | 0.94 | — |
+| **Gradient-boosted trees** | **0.766** | **0.168** | **34.5%** | **3.46** | 0.0488 |
+| Logit | 0.708 | 0.143 | 28.8% | 2.88 | 0.0496 |
+| Baseline: self-sufficiency relative to province | 0.592 | 0.078 | 15.3% | 1.53 | — |
+| Baseline: stress events in past 5 years | 0.562 | 0.063 | 9.4% | 0.94 | — |
 
-测试集共 8,014 个县-年，其中 437 个新发压力事件，正例率 5.5%，所以 PR-AUC 的随机水平约为 0.054。不做预测、一律给平均概率的 Brier 分数为 0.0516。
+The test set has 8,014 county-years with 437 new stress events, a positive rate of 5.5%, so the random level for PR-AUC is about 0.055. Always predicting the average probability gives a Brier score of 0.0516.
 
 ![fig11_capture.png](../reports/figures/fig11_capture.png)
 
-**分年表现：** 每一年的 AUC 都高于 logit，没有某一年明显失效。
+**By year:** AUC is above logit in every year, and no year shows a clear failure.
 
-| 标签年 | 正例率 | AUC（梯度提升树） | AUC（logit） | 前 10% 捕获率（梯度提升树） | 前 10% 捕获率（logit） |
+| Label year | Positive rate | AUC (GBDT) | AUC (logit) | Top-10% capture (GBDT) | Top-10% capture (logit) |
 | --- | --- | --- | --- | --- | --- |
 | 2019 | 5.3% | 0.821 | 0.748 | 40% | 26% |
 | 2020 | 6.8% | 0.747 | 0.697 | 36% | 25% |
@@ -54,141 +53,140 @@
 | 2022 | 4.5% | 0.754 | 0.688 | 30% | 32% |
 | 2023 | 5.2% | 0.730 | 0.712 | 30% | 30% |
 
-**校准：** 整体基本校准。预测概率最高的 10% 县-年，平均预测 15.9%，实际发生 18.8%，略有低估，原因是测试期的正例率（5.5%）高于训练期（5.0%）。如果要把概率直接当作"违约率"使用，可以在最新数据上再做一次校准。
+**Calibration:** the model is broadly calibrated. For the 10% of county-years with the highest predicted probability, the average prediction is 15.9% and the actual rate 18.8%. The slight underestimate arises because the positive rate is higher in the test period (5.5%) than in training (5.0%). To use the probabilities directly as event rates, recalibrate on recent data.
 
-## 3. 稳健性检验
+## 3. Robustness checks
 
-| 设定 | AUC | PR-AUC | 正例率 | 前 10% 捕获率 |
+| Setup | AUC | PR-AUC | Positive rate | Captured in top 10% |
 | --- | --- | --- | --- | --- |
-| 主标签 · 54 个筛选后特征 | 0.763 | 0.165 | 5.5% | 34% |
-| 主标签 · 全部 60 个特征（不筛选） | 0.766 | 0.169 | 5.5% | 37% |
-| 预测是否处于压力（含延续，不只看新发生） | 0.827 | 0.380 | 8.6% | 46% |
-| v1（固定阈值） | 0.814 | 0.332 | 5.4% | 49% |
-| 方案 B（加财政收入） | 0.743 | 0.287 | 8.6% | 33% |
-| 只用财政 + 信贷 | 0.754 | 0.169 | 5.5% | 34% |
-| 去掉信贷 | 0.693 | 0.134 | 5.5% | 28% |
-| 去掉财政 | 0.692 | 0.123 | 5.5% | 26% |
-| 去掉煤炭 | 0.769 | 0.171 | 5.5% | 36% |
-| 全部特征 | 0.747 | 0.179 | 5.9% | 33% |
-| 去掉煤炭特征 | 0.753 | 0.194 | 5.9% | 35% |
+| Main label · 54 screened features | 0.763 | 0.165 | 5.5% | 34% |
+| Main label · all 60 features (no screening) | 0.766 | 0.169 | 5.5% | 37% |
+| Predict being under stress (including continuing stress) | 0.827 | 0.380 | 8.6% | 46% |
+| v1 (fixed thresholds) | 0.814 | 0.332 | 5.4% | 49% |
+| Option B (adds fiscal revenue) | 0.743 | 0.287 | 8.6% | 33% |
+| Fiscal + credit only | 0.754 | 0.169 | 5.5% | 34% |
+| Without credit | 0.693 | 0.134 | 5.5% | 28% |
+| Without fiscal | 0.692 | 0.123 | 5.5% | 26% |
+| Without coal | 0.769 | 0.171 | 5.5% | 36% |
+| Coal counties only · all features | 0.747 | 0.179 | 5.9% | 33% |
+| Coal counties only · without coal features | 0.753 | 0.194 | 5.9% | 35% |
 
-（以上每项用 3 个随机种子，所以基准行与第 2 节的 5 种子结果略有差别。）
+(Each setup uses 3 random seeds, so the first row differs slightly from the 5-seed results in Section 2.)
 
-- **"更容易预测"不等于"更好"：** 如果预测"是否处于压力"（包含延续），AUC 会到 0.83，但多出来的部分是靠"已经在压力里"猜对的。用有偏差的 v1 标签，AUC 也有 0.81，因为模型只要看自给率高不高就能猜中。这两点说明标签和目标的设计比调参重要得多。
-- **简洁模型足够：** 只用财政和信贷两类特征，AUC 为 0.754，和用全部特征相差不大。去掉财政或信贷任何一类，AUC 都会掉到 0.69 左右。
-- **煤炭特征没有额外贡献**，即使只看产煤县也是如此。这和 [风险标签设计](label_design.md) 的发现一致：煤炭县的压力确实更高，但它是通过财政和信贷指标体现出来的，模型已经从这些指标里看到了。
+- **"Easier to predict" does not mean "better".** Predicting whether a county is under stress, including continuing stress, gives an AUC of 0.83, but the extra comes from guessing cases that are already under stress. The biased v1 label also gives 0.81, because the model can guess from the level of self-sufficiency alone. Label and target design matter far more here than tuning.
+- **A simple model is enough.** Using only fiscal and credit features gives an AUC of 0.754, close to using all features. Removing either group lowers AUC to about 0.69.
+- **Coal features add nothing extra**, even among coal counties alone. This agrees with [Label design](label_design.md): coal counties do show more stress, but it appears through fiscal and credit indicators that the model already sees.
 
-## 4. 模型在看什么
+## 4. What the model looks at
 
-**按特征类别：** 把一整类特征同时打乱，看测试集 PR-AUC 下降多少。
+**By feature group:** all features in a group are permuted together, and the drop in test PR-AUC is measured.
 
 ![fig12_importance.png](../reports/figures/fig12_importance.png)
 
-**单个特征：** 最重要的依次是贷款增速相对本省（`rel_g_loan`）、自给率年变化相对本省（`rel_d_ss`）、自给率相对本省的水平（`rel_ss`）、自给率相对自身 3 年基准（`z_ss`）、每万人规上工业企业数（`firms_pc`）、贷款相对自身 3 年基准（`z_loan`）。
+**Single features:** in order of importance, loan growth relative to the province (`rel_g_loan`), change in self-sufficiency relative to the province (`rel_d_ss`), level of self-sufficiency relative to the province (`rel_ss`), self-sufficiency relative to its own 3-year base (`z_ss`), large industrial firms per 10,000 people (`firms_pc`) and loans relative to their own 3-year base (`z_loan`).
 
-**部分依赖：** 固定其他特征，只改变一个特征时，预测概率怎么变。
+**Partial dependence:** how the predicted probability changes when one feature varies and the others are held fixed.
 
 ![fig13_pdp.png](../reports/figures/fig13_pdp.png)
 
-- **贷款增速是最清楚的信号：** 当年贷款增速与本省中位数持平或更高时，下一年新发压力的概率约 3.4%；低 10 个百分点约 5%，低 25 个百分点升到约 9.6%。
-- **财政自给率变化：** 比本省中位数差 3 个百分点以上，概率从约 4.1% 升到 6.2% 左右。
-- **规上工业企业：** 每万人不到 1 家的县，概率在 5–6.5%；4 家以上的县降到约 3.2%。工业企业多，税源更分散、更稳定。
-- **自给率相对自身基准、贷款相对自身基准：** 低于 −1 个标准差后风险开始上升，到 −2 时约 6.3%。
-- **自给率水平相对本省越高，风险略高**（约 2.9% 到 5.7%），这是剩余的轻微均值回归。
+- **Loan growth is the clearest signal.** When loan growth is at or above the provincial median, the probability of new stress next year is about 3.4%. It is about 5% when growth is 10 points lower and about 9.6% when it is 25 points lower.
+- **Change in self-sufficiency:** when it is more than 3 points worse than the provincial median, the probability rises from about 4.1% to about 6.2%.
+- **Large industrial firms:** the probability is 5–6.5% in counties with fewer than 1 per 10,000 people and falls to about 3.2% with 4 or more. More firms mean a broader and more stable tax base.
+- **Self-sufficiency and loans relative to their own base:** risk starts to rise below −1 standard deviation and reaches about 6.3% at −2.
+- **Higher self-sufficiency relative to the province means slightly higher risk** (about 2.9% to 5.7%). This is mild residual mean reversion.
 
 > [!TIP]
-> **面试可以讲的点**
-> **信贷收缩先于财政恶化出现。** 模型最依赖的是"当年贷款增速明显低于同省"，这和信用分析的直觉一致：银行通常比财政数据更早对一个地区的风险做出反应。
+> **Interpretation**
+> **Credit contracts before fiscal conditions worsen.** The model relies most on current-year loan growth well below the province. This fits a common intuition in credit analysis: banks often react to regional risk before it shows up in fiscal data.
 
-## 5. 2024 年风险名单
+## 5. 2024 risk list
 
-用 2008–2022 年全部有标签的数据重训模型，对 2023 年 1,851 个县的特征打分，预测 2024 年新发压力事件的概率。全国平均预测概率为 4.2%，有 51 个县超过 20%。
+The model was retrained on all labelled data from 2008–2022 and applied to 2023 features of 1,851 counties to predict the probability of new stress in 2024. The national average prediction is 4.2%, and 51 counties exceed 20%.
 
-表中"已恶化"指 2023 年的财政或信贷分量已经触发（z ≤ −2），这时预测的是"恶化会不会持续成为压力事件"；"尚未恶化"的县才是纯粹的事前预警，最有参考价值。前 30 名中，"已恶化"占 53%，"尚未恶化"占 47%。
+In the table, "deteriorated" means the fiscal or credit component had already triggered in 2023 (z ≤ −2), so the model is predicting whether the deterioration will persist and become a stress event. Counties marked "not yet" are pure early warnings and are the most informative. In the top 30, 53% had deteriorated and 47% had not.
 
-| 排名 | 省 | 市 | 县 | 2024 年预测概率 | 2023 年状态 | 主要推高因素（Shapley 贡献） |
+| Rank | Province | Prefecture | County | Predicted probability, 2024 | Status in 2023 | Main upward drivers (Shapley contribution) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 黑龙江省 | 佳木斯市 | 富锦市 | 57% | 已恶化 | 贷款增速低于本省（+14pp）；贷存比高（+11pp） |
-| 2 | 内蒙古自治区 | 阿拉善盟 | 阿拉善左旗 | 44% | 已恶化 | 贷款增速低于本省（+11pp）；自给率低于自身基准（+6pp） |
-| 3 | 河北省 | 廊坊市 | 永清县 | 44% | 尚未恶化 | 贷款增速低于本省（+10pp）；贷款低于自身基准（+7pp） |
-| 4 | 河北省 | 廊坊市 | 三河市 | 40% | 已恶化 | 贷款增速低于本省（+15pp）；贷款增速低（+6pp） |
-| 5 | 河南省 | 洛阳市 | 伊川县 | 39% | 已恶化 | 贷款增速低于本省（+11pp）；贷存比高（+6pp） |
-| 6 | 黑龙江省 | 鹤岗市 | 萝北县 | 39% | 已恶化 | 贷款增速低于本省（+12pp）；贷款/GDP 高（+5pp） |
-| 7 | 新疆维吾尔自治区 | 伊犁哈萨克自治州 | 伊宁市 | 35% | 尚未恶化 | 贷款增速低于本省（+14pp）；贷款低于自身基准（+5pp） |
-| 8 | 河北省 | 廊坊市 | 香河县 | 33% | 已恶化 | 贷款增速低于本省（+10pp）；贷款增速低（+4pp） |
-| 9 | 四川省 | 凉山彝族自治州 | 西昌市 | 33% | 已恶化 | 贷款增速低于本省（+12pp）；贷款/GDP 高（+4pp） |
-| 10 | 江西省 | 赣州市 | 崇义县 | 31% | 已恶化 | 贷款增速低于本省（+11pp）；贷款增速低（+4pp） |
-| 11 | 内蒙古自治区 | 鄂尔多斯市 | 乌审旗 | 31% | 尚未恶化 | 贷款增速低于本省（+10pp）；自给率高于本省（+4pp） |
-| 12 | 陕西省 | 咸阳市 | 长武县 | 30% | 尚未恶化 | 财政收入增速低（+6pp）；自给率变化弱于本省（+6pp） |
-| 13 | 河北省 | 廊坊市 | 固安县 | 30% | 已恶化 | 贷款增速低于本省（+6pp）；贷款/GDP 高（+3pp） |
-| 14 | 山西省 | 吕梁市 | 交口县 | 30% | 已恶化 | 贷款增速低于本省（+7pp）；贷款增速低（+2pp） |
-| 15 | 四川省 | 乐山市 | 峨边彝族自治县 | 30% | 已恶化 | 贷款增速低于本省（+10pp）；贷款/GDP 高（+3pp） |
-| 16 | 湖南省 | 湘西土家族苗族自治州 | 花垣县 | 30% | 尚未恶化 | 贷款增速低于本省（+8pp）；贷款低于自身基准（+4pp） |
-| 17 | 广西壮族自治区 | 桂林市 | 兴安县 | 29% | 已恶化 | 贷款增速低于本省（+9pp）；贷款/GDP 高（+3pp） |
-| 18 | 陕西省 | 榆林市 | 定边县 | 29% | 已恶化 | 贷款增速低于本省（+9pp）；贷款增速低（+3pp） |
-| 19 | 西藏自治区 | 昌都市 | 江达县 | 28% | 尚未恶化 | 贷存比高（+8pp）；贷款增速低于本省（+8pp） |
-| 20 | 河北省 | 保定市 | 涿州市 | 28% | 已恶化 | 自给率变化弱于本省（+7pp）；贷款增速低于本省（+6pp） |
+| 1 | Heilongjiang | Jiamusi | Fujin | 57% | Deteriorated | Loan growth below province (+14pp); high loan-to-deposit ratio (+11pp) |
+| 2 | Inner Mongolia | Alxa League | Alxa Left Banner | 44% | Deteriorated | Loan growth below province (+11pp); self-sufficiency below own base (+6pp) |
+| 3 | Hebei | Langfang | Yongqing | 44% | Not yet | Loan growth below province (+10pp); loans below own base (+7pp) |
+| 4 | Hebei | Langfang | Sanhe | 40% | Deteriorated | Loan growth below province (+15pp); low loan growth (+6pp) |
+| 5 | Henan | Luoyang | Yichuan | 39% | Deteriorated | Loan growth below province (+11pp); high loan-to-deposit ratio (+6pp) |
+| 6 | Heilongjiang | Hegang | Luobei | 39% | Deteriorated | Loan growth below province (+12pp); high loans / GDP (+5pp) |
+| 7 | Xinjiang | Ili | Yining City | 35% | Not yet | Loan growth below province (+14pp); loans below own base (+5pp) |
+| 8 | Hebei | Langfang | Xianghe | 33% | Deteriorated | Loan growth below province (+10pp); low loan growth (+4pp) |
+| 9 | Sichuan | Liangshan | Xichang | 33% | Deteriorated | Loan growth below province (+12pp); high loans / GDP (+4pp) |
+| 10 | Jiangxi | Ganzhou | Chongyi | 31% | Deteriorated | Loan growth below province (+11pp); low loan growth (+4pp) |
+| 11 | Inner Mongolia | Ordos | Uxin Banner | 31% | Not yet | Loan growth below province (+10pp); self-sufficiency above province (+4pp) |
+| 12 | Shaanxi | Xianyang | Changwu | 30% | Not yet | Low fiscal revenue growth (+6pp); change in self-sufficiency weaker than province (+6pp) |
+| 13 | Hebei | Langfang | Gu'an | 30% | Deteriorated | Loan growth below province (+6pp); high loans / GDP (+3pp) |
+| 14 | Shanxi | Lüliang | Jiaokou | 30% | Deteriorated | Loan growth below province (+7pp); low loan growth (+2pp) |
+| 15 | Sichuan | Leshan | Ebian | 30% | Deteriorated | Loan growth below province (+10pp); high loans / GDP (+3pp) |
+| 16 | Hunan | Xiangxi | Huayuan | 30% | Not yet | Loan growth below province (+8pp); loans below own base (+4pp) |
+| 17 | Guangxi | Guilin | Xing'an | 29% | Deteriorated | Loan growth below province (+9pp); high loans / GDP (+3pp) |
+| 18 | Shaanxi | Yulin | Dingbian | 29% | Deteriorated | Loan growth below province (+9pp); low loan growth (+3pp) |
+| 19 | Tibet | Chamdo | Jomda | 28% | Not yet | High loan-to-deposit ratio (+8pp); loan growth below province (+8pp) |
+| 20 | Hebei | Baoding | Zhuozhou | 28% | Deteriorated | Change in self-sufficiency weaker than province (+7pp); loan growth below province (+6pp) |
 
+The full list of 1,851 counties is in `out/risk_2024.csv`, and all Shapley values for the top 30 are in `risk_2024_top30_drivers.csv`. Loan growth below the province is the leading driver for 23 of the top 30.
 
-完整名单（1,851 个县）见 `out/risk_2024.csv`，前 30 名的全部 Shapley 值见 `risk_2024_top30_drivers.csv`。前 30 名中，有 23 个县的首要因素是贷款增速低于本省。
-
-**值得注意的几点：**
-- **环京县市集中：** 廊坊的永清、三河、香河、固安和保定的涿州都在前 20 名，主要原因是贷款增速明显低于河北其他县。这些地方高度依赖房地产，与近年的行业调整一致。
-- **几乎所有高风险县的首要因素都是信贷收缩，其次是杠杆偏高**（贷款 / GDP 或贷存比高）。
-- **富锦市（第 1 名）已核对：** 贷存比约 3.0、贷款 / GDP 3.7 是真实的，2022–2024 年的值与[官方统计公报](https://fujin.gov.cn/f/view-33738-3513c6bd3d954ac0b6cc45555064d76d.html)一致。2021 年企业和机关团体贷款暴增 1568.8%，之后逐年回落。县域库中 2020–2021 年的错误值已按公报修正（见 [数据质量诊断报告](data_quality.md)）；修正后它仍排第 1，但被归为"已恶化"：2023 年贷款已低于它自身 3 年基准的正常水平。要注意，它的信号反映的是一笔超大额贷款的回落，不完全是银行收缩本地信贷。
+**Points to note:**
+- **Counties around Beijing cluster near the top.** Yongqing, Sanhe, Xianghe and Gu'an in Langfang and Zhuozhou in Baoding are all in the top 20, mainly because their loan growth is well below that of other Hebei counties. These places depend heavily on real estate, which fits the sector's adjustment in recent years.
+- **For most high-risk counties the leading driver is credit contraction, followed by high leverage** (high loans / GDP or loan-to-deposit ratio).
+- **Fujin (rank 1) has been checked.** Its loan-to-deposit ratio of about 3.0 and loans / GDP of 3.7 are real, and its 2022–2024 values match the [official bulletins](https://fujin.gov.cn/f/view-33738-3513c6bd3d954ac0b6cc45555064d76d.html). Loans to enterprises and public bodies jumped 1,568.8% in 2021 and then fell year by year. The wrong 2020–2021 values in the county database have been corrected from the bulletins (see [Data quality](data_quality.md)). After the correction Fujin still ranks first but is classed as "deteriorated": by 2023 its loans were already below the normal level of its own 3-year base. Its signal reflects the unwinding of very large loans, not only banks cutting local credit.
 
 ![fig14_risk_prov.png](../reports/figures/fig14_risk_prov.png)
 
 > [!WARNING]
-> **这份名单怎么用**
-> 这是基于公开统计数据、代理标签的模型输出，**不是信用评级**，也不代表这些县一定会出问题。它更适合用来"排出优先关注的顺序"，再结合城投债、土地出让等更细的信息做判断。
+> **How to use this list**
+> This is model output based on public statistics and a proxy label. **It is not a credit rating** and does not mean these counties will run into trouble. It is better suited to deciding where to look first, together with finer information such as LGFV bonds and land sales.
 
-## 6. LightGBM + SHAP 复核
+## 6. LightGBM + SHAP cross-check
 
-用 LightGBM 4.7 按完全相同的数据、切分和流程重做一遍：验证集上从 72 组参数中选定（学习率 0.05、每棵树 15 个叶子、叶子最少 50 个样本、每棵树随机用 80% 的特征、148 棵树，按训练 + 验证集样本量放大），然后测试集只评估一次。
+LightGBM 4.7 repeats the exercise with exactly the same data, splits and procedure. Parameters were chosen from 72 sets on validation (learning rate 0.05, 15 leaves per tree, at least 50 samples per leaf, a random 80% of features per tree, 148 trees, scaled up for the training + validation sample), followed by a single evaluation on the test set.
 
-| 模型 | AUC | PR-AUC | 前 10% 捕获率 | Brier 分数 |
+| Model | AUC | PR-AUC | Captured in top 10% | Brier score |
 | --- | --- | --- | --- | --- |
 | **LightGBM** | **0.772** | **0.174** | **36.4%** | 0.0484 |
-| scikit-learn 梯度提升树 | 0.766 | 0.168 | 34.6% | 0.0488 |
-| logit | 0.708 | 0.143 | 28.8% | 0.0497 |
+| scikit-learn gradient-boosted trees | 0.766 | 0.168 | 34.6% | 0.0488 |
+| Logit | 0.708 | 0.143 | 28.8% | 0.0497 |
 
-- **两种实现没有显著差异：** LightGBM 与 scikit-learn 的 PR-AUC 差值，95% 置信区间为 [−0.003, 0.018]，包含 0。
-- **排名高度一致：** 测试集预测排名的相关系数为 0.95；2024 年风险名单的排名相关系数为 0.96，**前 30 名有 27 个重合**。
-- 结论：模型的表现来自数据和标签，不依赖具体用哪个工具实现。简历和展示中可以用 LightGBM 的结果。
+- **No significant difference between implementations:** the 95% confidence interval for the PR-AUC difference between LightGBM and scikit-learn is [−0.003, 0.018], which includes 0.
+- **Rankings agree closely:** the rank correlation of test-set predictions is 0.95, and that of the 2024 risk lists is 0.96, with **27 of the top 30 in common**.
+- Conclusion: performance comes from the data and the label, not from the choice of tool.
 
-**SHAP 总览：** 每个点是测试集里的一个县-年。横轴是该特征把风险推高（右）还是拉低（左），颜色是特征值的高低（红高蓝低，灰色为缺失）。
+**SHAP overview:** each point is a county-year in the test set. The horizontal axis shows whether the feature pushes risk up (right) or down (left). Color shows the feature value (red high, blue low, gray missing).
 
 ![fig15_shap_summary.png](../reports/figures/fig15_shap_summary.png)
 
-按平均 |SHAP| 排序，前 5 位是贷款增速相对本省、财政收入增速、自给率年变化相对本省、规上企业密度和财政收入波动，与 scikit-learn 模型的置换重要性基本一致。
+By mean |SHAP|, the top five are loan growth relative to the province, fiscal revenue growth, change in self-sufficiency relative to the province, density of large firms and volatility of fiscal revenue. This is broadly consistent with the permutation importance of the scikit-learn model.
 
-- **贷款增速相对本省（`rel_g_loan`）仍是第一位：** 增速偏低（蓝点）时，风险最多被推高约 1.8 个对数几率单位。
-- **财政收入增速（`g_rev`）低、自给率变化（`rel_d_ss`）弱，风险更高。**
-- **规上企业密度（`firms_pc`）高的县，风险明显更低。**
-- **财政收入波动（`vol_g_rev`）大、贷款 / GDP 和贷存比（`ldr`）高，风险更高；存款 / GDP 高，风险更低。**
-- **均值回归的痕迹：** 自给率高于本省（`rel_ss`）或过去 3 年自给率上升多（`d3_ss`）的县，风险反而略高；本省财政收入增速（`prov_g_rev`）很高时，单个县落后的风险也更高。
+- **Loan growth relative to the province (`rel_g_loan`) still ranks first.** Low growth (blue points) raises risk by up to about 1.8 log-odds.
+- **Low fiscal revenue growth (`g_rev`) and weak change in self-sufficiency (`rel_d_ss`) mean higher risk.**
+- **Counties with many large firms (`firms_pc`) have clearly lower risk.**
+- **Volatile fiscal revenue (`vol_g_rev`), high loans / GDP and a high loan-to-deposit ratio (`ldr`) mean higher risk; high deposits / GDP means lower risk.**
+- **Traces of mean reversion:** counties with self-sufficiency above the province (`rel_ss`) or a large rise over the past 3 years (`d3_ss`) have slightly higher risk. When provincial revenue growth (`prov_g_rev`) is very high, the risk of a single county falling behind is also higher.
 
-**单县分解：富锦市（2024 年风险第 1 名）**
+**Breakdown for one county: Fujin (rank 1 for 2024)**
 
 ![fig16_shap_top_county.png](../reports/figures/fig16_shap_top_county.png)
 
-这次用的是修正后的数据，图里看到的是富锦市的真实信号：
-- 主要推高因素依次是：贷款增速比本省低 18 个百分点（+1.29）、贷存比 3.0（+0.67）、贷款 / GDP 3.7（+0.41），以及贷款已明显低于自身 3 年基准（z = −4.2，+0.34）。
-- 上一版里"历史数据缺失"带来的推高已经消失，因为 2021 年的数据已按公报补上。
-- 合计后对数几率为 1.25，对应约 78%（单个模型）；5 个种子平均后，LightGBM 给出的 2024 年概率为 68%。
+The figure uses the corrected data and so shows Fujin's real signal:
+- The main upward drivers are loan growth 18 points below the province (+1.29), a loan-to-deposit ratio of 3.0 (+0.67), loans / GDP of 3.7 (+0.41) and loans well below the county's own 3-year base (z = −4.2, +0.34).
+- The push from "missing history" in the previous version is gone, because the 2021 data have been filled in from the bulletin.
+- The total is 1.25 log-odds, or about 78% for this single model. Averaged over 5 seeds, LightGBM's 2024 probability is 68%.
 
-LightGBM 版本的 2024 年前 30 名及每个县的 SHAP 值，见 `out/shap_2024_top30.csv`。前 30 名中，有 26 个县的首要因素是贷款增速偏低。
+The LightGBM top 30 for 2024 and each county's SHAP values are in `out/shap_2024_top30.csv`. Low loan growth is the leading driver for 26 of the top 30.
 
-## 7. 外部检验：与 35 号文重点化债省份对照
+## 7. External check: priority debt-resolution provinces in Document No. 35
 
-标签是自己定义的，上面的评估都是"用自己的数据验证自己"。为了找一个独立的参照，把模型的分省风险排序，与 2023 年 9 月国务院办公厅"35 号文"划定的 12 个重点化债省份（天津、内蒙古、辽宁、吉林、黑龙江、广西、重庆、贵州、云南、甘肃、青海、宁夏）对照。名单依据的是融资平台债务与地方财力的匹配程度，模型完全没有用到城投债务数据。
+Because the label is self-defined, everything above tests the model on the project's own data. For an independent reference, the model's provincial risk ranking is compared with the 12 priority debt-resolution provinces named in the State Council General Office's Document No. 35 of September 2023: Tianjin, Inner Mongolia, Liaoning, Jilin, Heilongjiang, Guangxi, Chongqing, Guizhou, Yunnan, Gansu, Qinghai and Ningxia. The list is based on how the debt of financing vehicles compares with local fiscal capacity. The model uses no LGFV debt data at all.
 
-检验用的是测试集里的预测：模型只用 2008–2015 年训练、2016–2017 年调参，不可能"见过"这份名单。每年按县的平均预测概率给 28 个省份排序（天津没有非市辖区的县，不在样本中），看排名前 12 的省份里有几个在名单上。
+The check uses test-set predictions. The model was first trained on feature years 2008–2015 and tuned on 2016–2017, then refitted on 2008–2017; training did not use this list, which was published only in 2023. Each year, 28 provinces are ranked by the mean predicted probability of their counties (Tianjin has only urban districts and is not in the sample), and the number of listed provinces in the top 12 is counted.
 
 ![fig17_key_provinces.png](../reports/figures/fig17_key_provinces.png)
 
-| 打分年份 | 前 12 名中在名单上 | 随机期望 | 置换检验 p | Mann-Whitney p |
+| Scoring year | Listed provinces in top 12 / listed provinces in sample | Expected by chance | Permutation p | Mann-Whitney p |
 | --- | --- | --- | --- | --- |
 | 2018 | 8 / 11 | 4.7 | 0.014 | 0.005 |
 | 2019 | 8 / 11 | 4.7 | 0.015 | 0.004 |
@@ -196,17 +194,19 @@ LightGBM 版本的 2024 年前 30 名及每个县的 SHAP 值，见 `out/shap_20
 | 2021 | 8 / 11 | 4.7 | 0.014 | 0.001 |
 | 2022 | 9 / 11 | 4.7 | 0.001 | 0.0005 |
 
-五年里有四年显著，名单出台前一到五年，模型就已经把这些省份排在前面。2024 年打分（全部数据重新训练）的前 12 名中有 6 个在名单上，前 4 名黑龙江、吉林、内蒙古、广西全在；西藏、海南、新疆排名高但不在名单上。
+The permutation test is significant in four of the five years: the model already ranked these provinces near the top one to five years before the list appeared. In the 2024 scores (retrained on all data), 6 of the top 12 are on the list, including the top four: Heilongjiang, Jilin, Inner Mongolia and Guangxi. Tibet, Hainan and Xinjiang rank high but are not on the list.
 
 > [!WARNING]
-> **这只是省级层面的粗检验**
-> 只有 28 个省份，样本很小；名单衡量的是平台债务压力，与县级财政和信贷恶化相关，但不是同一件事。它说明模型的排序和官方的风险判断方向一致，不能说明模型能逐县识别风险。
+> **This is only a coarse, province-level check**
+> There are only 28 provinces. The list measures debt pressure on financing vehicles, which is related to county-level fiscal and credit deterioration but is not the same thing. The check shows that the model's ranking points in the same direction as the official risk assessment. It does not show that the model can identify risk county by county.
 
-## 8. 局限
-- **标签是代理：** 它衡量的是相对本省同类县的财政和信贷恶化，不是真实违约。用城投债利差走阔、非标违约等真实信用事件做外部验证，能更直接地检验名单的价值。
-- **2024 年名单尚未验证：** 需要 2025 年数据才能做真正的样本外检验。
+## 8. Limitations
+- **The label is a proxy.** It measures fiscal and credit deterioration relative to similar counties in the same province, not actual default. External validation with real credit events, such as widening LGFV bond spreads or defaults on non-standard debt, would test the list more directly.
+- **Coal dependence contains look-ahead information.** It uses total closures over 2016–2020 and 2012 GDP, but is also applied to earlier feature years. AUC does not fall when all coal features are removed (see Section 3).
+- **There is no gap between the training and test periods.** Labels for feature year 2017 need 2019 data for the persistence test and so overlap the test period. The effect has not been measured; that requires a rerun with a gap.
+- **The 2024 list has not been validated.** A true out-of-sample test needs 2025 data.
 
-## 文件
-- 代码：`src/model_lib.py`（共用函数）、`src/model.py`（训练与评估）、`src/robust.py`（稳健性检验）、`src/explain.py`（解释与打分）、`src/model_figs.py`（作图）、`src/model_lgbm.py`（LightGBM + SHAP 复核）、`src/external_check.py`（外部检验）
-- 结果：`out/model_results.json`、`model_valid_grid.csv`、`test_predictions.csv`、`robust.csv`、`importance_group.csv`、`importance_feature.csv`、`pdp.json`、`risk_2024.csv`、`risk_2024_top30_drivers.csv`、`risk_2024_by_prov.csv`、`lgbm_results.json`、`lgbm_valid_grid.csv`、`lgbm_test_predictions.csv`、`shap_2024_top30.csv`、`external_check.json`
-- 模型：`models/models_trainvalid.pkl`（训练 + 验证）、`models/model_all.pkl`（全部数据，用于打分）
+## Files
+- Code: `src/model_lib.py` (shared functions), `src/model.py` (training and evaluation), `src/robust.py` (robustness checks), `src/explain.py` (interpretation and scoring), `src/model_figs.py` (figures), `src/model_lgbm.py` (LightGBM + SHAP cross-check), `src/external_check.py` (external check)
+- Results: `out/model_results.json`, `model_valid_grid.csv`, `test_predictions.csv`, `robust.csv`, `importance_group.csv`, `importance_feature.csv`, `pdp.json`, `risk_2024.csv`, `risk_2024_top30_drivers.csv`, `risk_2024_by_prov.csv`, `lgbm_results.json`, `lgbm_valid_grid.csv`, `lgbm_test_predictions.csv`, `shap_2024_top30.csv`, `external_check.json`
+- Models: `models/models_trainvalid.pkl` (training + validation), `models/model_all.pkl` (all data, used for scoring)

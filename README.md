@@ -1,92 +1,96 @@
-# 县域信用风险预警模型：以煤炭去产能为冲击
+# County Credit Risk Early-Warning Model: Coal-Capacity Cuts as a Shock
 
-**County-level fiscal & credit stress early-warning model for China, with coal-capacity reduction as a shock**
+English | [中文](README.zh-CN.md)
 
-用 1,851 个县（县 + 县级市）2008–2023 年的财政、金融和经济数据，预测哪些县**明年会新出现**财政或信用压力；并检验煤炭去产能是否带来额外的预测信息。
+This project uses 2008–2023 fiscal, financial and economic data for 1,851 Chinese counties (counties and county-level cities) to predict which ones will **newly enter fiscal or credit stress next year**. It also tests whether coal-capacity cuts add predictive information.
 
-| 测试集（2018–2022，8,014 个县-年） | AUC | PR-AUC | 前 10% 捕获率 | 提升倍数 |
+| Test set (2018–2022, 8,014 county-years) | AUC | PR-AUC | Captured in top 10% | Lift |
 | --- | --- | --- | --- | --- |
-| Logit（基准） | 0.708 | 0.143 | 28.8% | 2.9× |
-| GBDT（sklearn HistGradientBoosting） | **0.766** | **0.168** | **34.6%** | **3.5×** |
-| LightGBM 4.7（复核） | 0.772 | 0.174 | 36.4% | 3.6× |
+| Logit (baseline) | 0.708 | 0.143 | 28.8% | 2.9× |
+| GBDT (sklearn HistGradientBoosting) | **0.766** | **0.168** | **34.6%** | **3.5×** |
+| LightGBM 4.7 (cross-check) | 0.772 | 0.174 | 36.4% | 3.6× |
 
-PR-AUC 的随机基准是测试集正例率 0.055。GBDT 相对 logit 的 PR-AUC 提升，95% 置信区间为 [0.001, 0.049]（按县聚类 bootstrap）。
+The random benchmark for PR-AUC is the test-set positive rate, 0.055. The 95% confidence interval for the PR-AUC gain of GBDT over logit is [0.001, 0.049] (bootstrap clustered by county).
 
-![按风险排序的事件捕获曲线](reports/figures/fig11_capture.png)
+![Share of events captured, ranked by predicted risk](reports/figures/fig11_capture.png)
 
-## 亮点
+## Highlights
 
-- **自己设计的标签：** 县政府没有违约记录，所以把"压力事件"定义为：财政自给率或贷款余额跌破本县前 3 年的正常水平，跌幅超出同省、同规模县的正常波动（稳健 z ≤ −2），且下一年未恢复。被标记的县之后 3 年 GDP 相对增速低 4.3 个百分点（p ≈ 10⁻²³）。
-- **预测"新发"而不是"延续"：** 排除已在压力中的县，避免模型靠"去年出事今年也出事"刷高分。
-- **严格防泄漏：** 按时间切分；标签用到了 t+1 年数据，所以历史特征只用 t−1 年的标签；规模分组用上一年的规模。
-- **数据清洗有据可查：** 自动检测单年尖刺、10 倍单位错误、统计口径断点（2019 年四经普等）和持续水平跳变（554 处）；对照官方统计公报修正富锦市贷款数据；对照河北省 2016 年关停公告，确认 FYP 关停表的两列标反。
-- **外部检验：** 只用 2017 年以前数据训练的模型，按 2022 年数据打分，风险最高的 12 个省份中有 9 个后来被 2023 年"35 号文"列为重点化债省份（随机期望 4.7 个，p = 0.001）。这是省级层面的粗检验，但它是模型完全没见过的独立参照。
-- **可解释：** 分组置换重要性、部分依赖图、SHAP。财政 + 信贷贡献约 78% 的预测力，最强信号是贷款增速低于本省。
+- **A purpose-built label.** County governments have no default records, so a "stress event" is defined as follows: fiscal self-sufficiency or the loan balance falls below the county's own normal level of the past three years, the fall exceeds the usual variation among similar-size counties in the same province (robust z ≤ −2), and it has not recovered a year later. Over the next three years, GDP in flagged counties grew 4.3 percentage points less relative to the provincial median than in other counties (p ≈ 10⁻²³).
+- **Predicts new stress, not continuing stress.** Counties already under stress are excluded, so the model cannot score well simply by assuming last year's problems continue.
+- **Designed to limit leakage.** Splits are by time. The label uses data from year t+1, so history features only use labels up to year t−1, and size bands use the previous year's size. Two known gaps are listed under [Limitations](#limitations).
+- **Documented data cleaning.** Automatic checks cover single-year spikes, tenfold unit errors, statistical breaks (such as the 2019 economic-census revision) and 554 persistent level shifts. Loan data for Fujin were corrected against official bulletins, and Hebei's 2016 closure notice confirmed that two columns in the thesis closure table were swapped.
+- **External check.** A model trained on feature years 2008–2017 and scored on 2022 data placed 9 provinces in its top 12 that were later named priority debt-resolution provinces in Document No. 35 of 2023 (4.7 expected by chance, p = 0.001). Across the five test years the count was 7–9, and 2022 was the highest. This is a coarse, province-level check, but the model never saw the list.
+- **Interpretable.** The project uses grouped permutation importance, partial dependence and SHAP. Fiscal and credit features carry about 78% of predictive power, and the strongest signal is loan growth below the provincial median.
 
-![SHAP 特征贡献](reports/figures/fig15_shap_summary.png)
+![SHAP feature contributions](reports/figures/fig15_shap_summary.png)
 
-## 关于煤炭去产能
+## What about coal-capacity cuts?
 
-煤炭特征（产能强度、煤价变化、二者的交互冲击）在控制财政和信贷后，几乎不提供额外预测力：去掉它们 AUC 不变。但描述性结果显示，关停县的压力事件率在 2008–2013 年是 5.1%（低于其他县的 7.4%），2014–2023 年变成 10.3%（高于 8.3%）。解释：去产能的影响通过财政和信贷传导，模型已直接看到这些指标。**预测重要性不等于因果效应**。
+Once fiscal and credit variables are included, the coal features (capacity intensity, coal-price change and their interaction) add almost no predictive power: AUC does not fall when they are removed. The descriptive pattern is different. The stress rate in closure counties was 5.1% in 2008–2013, below the 7.4% in counties without mines, then 10.3% in 2014–2023, above their 8.3%. One reading is that the effect of the cuts shows up in fiscal and credit indicators, which the model already sees. **Predictive importance is not a causal effect.**
 
-## 2024 年风险名单
+## 2024 risk list
 
-用全部有标签的数据重新训练，对 2023 年的特征打分。前三名：富锦市（黑龙江）、阿拉善左旗（内蒙古）、永清县（河北）。省份层面，黑龙江、吉林、内蒙古、广西、西藏、海南风险最高，江苏、浙江最低。完整排名见 [`reports/results/risk_2024_scores.csv`](reports/results/risk_2024_scores.csv)。
+The model was retrained on all labelled data and applied to 2023 features. The top three counties are Fujin (Heilongjiang), Alxa Left Banner (Inner Mongolia) and Yongqing (Hebei). By province, predicted risk is highest in Heilongjiang, Jilin, Inner Mongolia, Guangxi, Tibet and Hainan, and lowest in Zhejiang and Jiangsu. The full ranking is in [`reports/results/risk_2024_scores.csv`](reports/results/risk_2024_scores.csv) (place names in Chinese).
 
-![各省 2024 年预测风险](reports/figures/fig14_risk_prov.png)
+![Predicted 2024 risk by province](reports/figures/fig14_risk_prov.png)
 
-## 文档
+## Documentation
 
-| 文档 | 内容 |
+| Document | Contents |
 | --- | --- |
-| [数据质量诊断](docs/data_quality.md) | 发现的问题、人工核实与处理方式 |
-| [风险标签设计](docs/label_design.md) | 标签定义、三轮修正、有效性检验 |
-| [特征工程](docs/features.md) | 61 个特征、防泄漏原则、筛选规则 |
-| [建模与评估](docs/modeling.md) | 模型、指标、稳健性、解释、LightGBM 复核 |
+| [Data quality](docs/data_quality.md) | Problems found, manual verification and treatment |
+| [Label design](docs/label_design.md) | Label definition, three rounds of revision, validity tests |
+| [Features](docs/features.md) | 61 features, leakage rules, screening |
+| [Modeling and evaluation](docs/modeling.md) | Models, metrics, robustness, interpretation, LightGBM cross-check |
 
-## 流程
+## Pipeline
 
 ```mermaid
 flowchart LR
-    A[原始 Excel] --> B[质量诊断<br/>+ 人工修正]
-    B --> C[风险标签]
-    C --> D[特征工程<br/>61 → 54]
-    D --> E[Logit vs GBDT<br/>时间切分]
-    E --> F[稳健性]
-    E --> G[解释 + 2024 打分]
+    A[Raw Excel files] --> B[Quality checks<br/>+ manual corrections]
+    B --> C[Stress label]
+    C --> D[Features<br/>61 → 54]
+    D --> E[Logit vs GBDT<br/>time-based split]
+    E --> F[Robustness]
+    E --> G[Interpretation<br/>+ 2024 scores]
 ```
 
-## 复现
+## Reproducing the results
 
 ```bash
 pip install -r requirements.txt
-# 把原始数据放进 data/raw/（文件名见 data/raw/README.md）
-bash run_all.sh                # 约 15–20 分钟，结果在 out/ 和 reports/
-python3 src/model_lgbm.py      # 可选：LightGBM + SHAP 复核（macOS 需先 brew install libomp）
+# Put the raw data in data/raw/ (file names are listed in data/raw/README.md)
+bash run_all.sh                # about 15–20 minutes; results go to out/ and reports/
+python3 src/model_lgbm.py      # optional: LightGBM + SHAP cross-check (macOS: brew install libomp first)
 ```
 
-仓库结构：
+Repository layout:
 
 ```
-src/            全部代码（按 run_all.sh 的顺序运行）
-data/           煤价指数、人工修正记录；raw/ 放原始数据（不入库）
-reports/        可公开的图和汇总结果
-docs/           项目文档
-run_all.sh      一键复现
+src/            all code, run in the order given in run_all.sh
+data/           coal price index and manual corrections; raw/ holds raw data (not in the repository)
+reports/        figures and summary results that can be shared
+docs/           documentation (Chinese versions in docs/zh/)
+run_all.sh      one-command reproduction
 ```
 
-## 数据说明
+The published figures have English labels. The plotting code still writes Chinese labels, so rerunning the pipeline will overwrite them with Chinese versions.
 
-- **中国县域数据库 v202603**（马克数据网）：第三方整理的数据，**本仓库不包含原始数据或清洗后的完整面板**，需自行获取。
-- **煤炭关停记录、基期产能表、环境与经济面板**：来自本人所在团队的本科毕业论文（多期 DID 评估去产能的影响），不随仓库公开。
-- **煤炭开采和洗选业出厂价格指数**：国家统计局《中国统计年鉴》，见 [`data/coal_ppi.csv`](data/coal_ppi.csv)。
-- `reports/` 中只有汇总统计和模型输出，不含原始数值。
+## Data
 
-## 局限
+- **China county database v202603** (马克数据网): compiled by a third party. **This repository does not include the raw data or the cleaned full panel**; obtain the database separately.
+- **Coal-mine closure records, baseline capacity table, environmental and economic panels:** from my team's undergraduate thesis, which used a staggered DID design to estimate the effects of capacity cuts. These are not published here.
+- **Producer price index for coal mining and washing:** National Bureau of Statistics, *China Statistical Yearbook*; see [`data/coal_ppi.csv`](data/coal_ppi.csv).
+- `reports/` contains only summary statistics and model output, not raw values.
 
-- 标签是信用压力的代理，不是真实违约；缺少城投债和土地出让数据。
-- 模型概率是相对于同省同类县的排序，不是绝对违约概率。
+## Limitations
 
-## 技术栈
+- The label is a proxy for credit stress, not actual default. Data on local-government financing vehicle (LGFV) bonds and land sales are missing.
+- Model probabilities rank counties relative to similar counties in the same province. They are not absolute default probabilities.
+- **Coal dependence contains look-ahead information.** It uses total closures over 2016–2020 and 2012 GDP, but is also applied to earlier feature years. Without any coal features, test AUC is 0.769, against 0.763 with them in the same setup.
+- **There is no gap between the training and test periods.** The label's persistence test needs data from the following year, so labels at the end of the training set (feature year 2017) use 2019 data and overlap the test period. The effect has not been measured; that requires a rerun with a gap.
+
+## Tools
 
 Python · pandas · scikit-learn · LightGBM · SHAP · matplotlib

@@ -1,13 +1,13 @@
-"""LightGBM + SHAP：在自己电脑上运行，与 scikit-learn 梯度提升树（05 建模与评估）对比。
+"""LightGBM + SHAP: cross-check against the scikit-learn gradient-boosted trees (see docs/modeling.md, Section 6).
 
-用法：
-    python3 -m pip install lightgbm shap        # Mac 上如报 libomp 错误，先 brew install libomp
-    python3 src/model_lgbm.py                    # 在仓库根目录运行（需先跑完 run_all.sh）
+Usage:
+    python3 -m pip install lightgbm shap        # on a Mac, if libomp is reported missing: brew install libomp
+    python3 src/model_lgbm.py                    # run from the repository root, after run_all.sh
 
-读取  ../数据输出/features.csv、feature_screen.csv、features_score2023.csv、test_predictions.csv
-输出  ../数据输出/lgbm_results.json、lgbm_test_predictions.csv、shap_2024_top30.csv
-      ../附件/fig15_shap_summary.png、fig16_shap_top_county.png
-流程与 model.py 相同：训练集拟合、验证集选参（PR-AUC）、训练+验证重训、测试集只评估一次。
+Reads   features.csv, feature_screen.csv, features_score2023.csv, test_predictions.csv
+Writes  lgbm_results.json, lgbm_test_predictions.csv, shap_2024_top30.csv,
+        fig15_shap_summary.png, fig16_shap_top_county.png
+Same procedure as model.py: fit on training, choose parameters on validation (PR-AUC), refit on training + validation, evaluate once on test.
 """
 import json, sys, itertools, platform, warnings
 from pathlib import Path
@@ -20,12 +20,12 @@ from sklearn.metrics import roc_auc_score, average_precision_score, brier_score_
 warnings.filterwarnings("ignore")
 
 BASE = Path(__file__).resolve().parent.parent
-if (BASE / "out").exists():          # GitHub 仓库结构：在仓库根目录运行 python src/model_lgbm.py
+if (BASE / "out").exists():          # Repository layout: run `python src/model_lgbm.py` from the repository root
     DATA = FIG = BASE / "out"
-else:                                # Obsidian 库结构：在 代码/ 目录运行
+else:                                # Alternative notes-folder layout: run from the code folder
     DATA, FIG = BASE / "数据输出", BASE / "附件"
 
-# 中文字体
+# Chinese fonts
 for f in ["PingFang SC", "Heiti SC", "Arial Unicode MS", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC"]:
     if any(f == x.name for x in matplotlib.font_manager.fontManager.ttflist):
         plt.rcParams["font.family"] = f
@@ -70,13 +70,13 @@ def make(p, n_est, seed):
         return lgb.LGBMClassifier(n_estimators=n_est, learning_rate=p["lr"], num_leaves=p["leaves"],
                                   min_child_samples=p["min_leaf"], reg_lambda=p["l2"], colsample_bytree=p["colsample"],
                                   subsample=0.8, subsample_freq=1, random_state=seed, verbose=-1)
-    from sklearn.ensemble import HistGradientBoostingClassifier  # 仅 --dry 测试流程用
+    from sklearn.ensemble import HistGradientBoostingClassifier  # Only used by --dry to test the pipeline
     return HistGradientBoostingClassifier(learning_rate=p["lr"], max_leaf_nodes=p["leaves"], min_samples_leaf=p["min_leaf"],
                                           l2_regularization=p["l2"], max_iter=n_est, random_state=seed)
 
 
 def fit_es(p, seed):
-    """在训练集上拟合，用验证集早停，返回模型和最佳树数。"""
+    """Fit on the training set with early stopping on validation; return the model and the best number of trees."""
     m = make(p, 3000, seed)
     if HAVE_LGB:
         m.fit(tr[FEATS], tr[Y], eval_set=[(va[FEATS], va[Y])], eval_metric="average_precision",
@@ -86,7 +86,7 @@ def fit_es(p, seed):
     return m, 200
 
 
-# ---------- 1. 验证集选参 ----------
+# ---------- 1. Choose parameters on validation ----------
 space = dict(lr=[0.02, 0.05], leaves=[7, 15, 31], min_leaf=[50, 150, 300], l2=[0.0, 5.0], colsample=[0.5, 0.8])
 if "--dry" in sys.argv:
     space = dict(lr=[0.05], leaves=[15], min_leaf=[100], l2=[0.0], colsample=[0.8])
@@ -100,9 +100,9 @@ G = pd.DataFrame(grid).sort_values("pr_auc", ascending=False)
 best = G.iloc[0]
 P = {k: best[k] for k in space}
 P["leaves"], P["min_leaf"] = int(P["leaves"]), int(P["min_leaf"])
-N = int(round(best.n_est * len(trva) / len(tr)))  # 训练+验证样本更多，树数按比例放大
+N = int(round(best.n_est * len(trva) / len(tr)))  # Training + validation has more samples, so scale up the number of trees
 
-# ---------- 2. 训练+验证重训，测试集评估一次 ----------
+# ---------- 2. Refit on training + validation, evaluate once on test ----------
 models = [make(P, N, sd).fit(trva[FEATS], trva[Y]) for sd in range(5)]
 p_lgb = np.mean([m.predict_proba(te[FEATS])[:, 1] for m in models], axis=0)
 old = pd.read_csv(DATA / "test_predictions.csv")
@@ -135,7 +135,7 @@ if HAVE_SHAP and HAVE_LGB:
     shap.summary_plot(sv, te[FEATS], max_display=15, show=False, plot_size=(8, 6))
     plt.title("SHAP：测试集上最重要的 15 个特征（点的颜色 = 特征值高低）", loc="left", fontsize=10)
     plt.tight_layout(); plt.savefig(FIG / "fig15_shap_summary.png", dpi=150); plt.close()
-    # 2024 年打分：全部有标签数据重训
+    # 2024 scores: retrain on all labelled data
     alld = F
     m_all = [make(P, int(round(best.n_est * len(alld) / len(tr))), sd).fit(alld[FEATS], alld[Y]) for sd in range(5)]
     SC = pd.read_csv(DATA / "features_score2023.csv")
@@ -153,7 +153,7 @@ if HAVE_SHAP and HAVE_LGB:
     mm = SC[["code", "rank_lgbm"]].merge(old_r, on="code")
     R["risk2024_top30_overlap_with_sklearn"] = int(len(set(mm[mm.rank_lgbm <= 30].code) & set(mm[mm["rank"] <= 30].code)))
     R["risk2024_rank_corr"] = round(float(mm.rank_lgbm.corr(mm["rank"], method="spearman")), 4)
-    # 第 1 名的瀑布图
+    # Waterfall plot for the top-ranked county
     e = shap.Explanation(values=sv2[0], base_values=float(np.ravel(ex2.expected_value)[-1]), data=top[FEATS].iloc[0].values, feature_names=FEATS)
     plt.figure()
     shap.plots.waterfall(e, max_display=12, show=False)
@@ -162,4 +162,4 @@ if HAVE_SHAP and HAVE_LGB:
 
 json.dump(R, open(DATA / "lgbm_results.json", "w"), ensure_ascii=False, indent=1, default=float)
 print(json.dumps(R, ensure_ascii=False, indent=1, default=float))
-print("完成。结果在 数据输出/lgbm_results.json，图在 附件/fig15、fig16。回到对话里告诉我一声，我来更新笔记。")
+print(f"Done. Results: {DATA / 'lgbm_results.json'}; figures: fig15 and fig16 in {FIG}")

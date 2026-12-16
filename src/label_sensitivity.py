@@ -1,4 +1,4 @@
-"""标签阈值敏感性：不同阈值 / 分量组合下的正例率、跨年波动、对未来 3 年相对 GDP 增速的区分度。"""
+"""Label threshold sensitivity: positive rate, variation across years and separation of relative GDP growth over the next 3 years, for different thresholds and component combinations."""
 import json
 from common import *
 from scipy import stats
@@ -26,7 +26,7 @@ for name, f, l, r, gg in specs:
                      正例率=round(float(s[w].mean()), 4), 跨年波动系数=round(float(by.std() / by.mean()), 3),
                      未来3年GDP相对增速差=round(float(a.mean() - b.mean()), 4),
                      p值=float(stats.ttest_ind(a, b, equal_var=False).pvalue)))
-# 主标签（A 修正版）
+# Main label (revised version of option A)
 s = P.stress.astype(float)
 w = P.year.between(2003, 2023)
 by = s[w].groupby(P.year[w]).mean()
